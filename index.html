@@ -1306,6 +1306,7 @@ const parkStatic=new THREE.Mesh(pGeo(SD),parkStd({roughness:0.75})); parkStatic.
    skate marks (skaters add thin curved blade lines with 'lighter'), G = wet water from the ice resurfacer (dries by 'multiply' each tick).
    Uploaded only on a tick that drew something (every 0.25 s desktop / 0.4 s phone). */
 RINK.uHk={value:0.3}; // hockey markings strength (0.3 faint, 1 during hockey)
+RINK.uPod={value:new THREE.Vector4()}; // M-034: resurfacer pod (x, z, yaw, shown) for its under-glow and blade light on the ice
 const RKMK=(()=>{ const R=RINK, W=isMobile?512:1024, H=W/2, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   const g=cv.getContext('2d',{alpha:false}); g.fillStyle='#000'; g.fillRect(0,0,W,H);
   const tex=new THREE.CanvasTexture(cv); tex.flipY=false; tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping; tex.anisotropy=isMobile?2:4;
@@ -1335,9 +1336,9 @@ const RKMK=(()=>{ const R=RINK, W=isMobile?512:1024, H=W/2, cv=document.createEl
   M.flush(); return M; })();
 const rinkGloss=(()=>{ const R=RINK, F=v=>v.toFixed(2);
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.2,metalness:0,envMapIntensity:0.6,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
-  m.onBeforeCompile=sh=>{ sh.uniforms.uPG=uPG; sh.uniforms.uMk={value:RKMK.tex}; sh.uniforms.uHk=RINK.uHk;
+  m.onBeforeCompile=sh=>{ sh.uniforms.uPG=uPG; sh.uniforms.uMk={value:RKMK.tex}; sh.uniforms.uHk=RINK.uHk; sh.uniforms.uPod=RINK.uPod; sh.uniforms.uT=uTime;
     sh.vertexShader='attribute float aGlow;\nvarying float vK, vY;\nvarying vec2 vRP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvK=aGlow; vRP=position.xz; vY=position.y;');
-    sh.fragmentShader=`uniform float uPG, uHk; uniform sampler2D uMk; varying float vK, vY; varying vec2 vRP;
+    sh.fragmentShader=`uniform float uPG, uHk, uT; uniform vec4 uPod; uniform sampler2D uMk; varying float vK, vY; varying vec2 vRP;
 float rkH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float rkN(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rkH(i),rkH(i+vec2(1.,0.)),f.x),mix(rkH(i+vec2(0.,1.)),rkH(i+vec2(1.,1.)),f.x),f.y); }
 float rkD(vec2 p){ vec2 q=abs(p)-vec2(${F(R.hx)},${F(R.hz)})+${F(R.cr)}; return min(max(q.x,q.y),0.)+length(max(q,0.))-${F(R.cr)}; }
@@ -1366,7 +1367,12 @@ float rkD(vec2 p){ vec2 q=abs(p)-vec2(${F(R.hx)},${F(R.hz)})+${F(R.cr)}; return 
   roughnessFactor=vK<0.5?mix(mix(0.12,0.55,clamp(scuf+snow*0.6,0.,1.)),0.03,wet):vK<1.5?0.06:0.45;`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   if(vK<0.5){ float pool=0.7+0.3*smoothstep(1.1,0.2,length(rp/vec2(${F(R.hx)},${F(R.hz)})));
-    totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,0.92,0.8)*0.3*uPG*pool+vec3(0.25,0.85,1.)*0.4*uPG*exp(rd/0.3); }
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,0.92,0.8)*0.3*uPG*pool+vec3(0.25,0.85,1.)*0.4*uPG*exp(rd/0.3);
+    // M-034: fresh water shimmers faintly cyan as it dries; the hover pod's under-glow and its conditioner blade light the ice
+    totalEmissiveRadiance+=vec3(0.25,0.8,1.)*0.1*wet*wet*(0.55+0.45*rkN(rp*2.2+vec2(uT*0.7,-uT*0.4)));
+    if(uPod.w>0.5){ vec2 dp=vRP-uPod.xy; float pc=cos(uPod.z), ps=sin(uPod.z); vec2 pl=vec2(dp.x*pc-dp.y*ps,dp.x*ps+dp.y*pc);
+      vec2 pq=abs(pl)-vec2(0.5,1.35); float pd=length(max(pq,0.))+min(max(pq.x,pq.y),0.)-0.5;
+      totalEmissiveRadiance+=vec3(0.2,0.8,1.)*(0.45*exp(-max(pd,0.)*3.2)+0.35*exp(-abs(pl.y+2.25)*8.)*smoothstep(1.2,0.95,abs(pl.x))); } }
   else if(vK<1.5){ float bay=fract((vRP.x+vRP.y)/2.375+0.5), fl=fract((vY-${F(PG)})/3.75); // interior: lit ceilings, darker floors, bays and the odd dim one
     totalEmissiveRadiance+=vec3(1.,0.76,0.5)*0.72*uPG*(0.3+0.7*smoothstep(0.1,0.85,fl))*(0.55+0.45*smoothstep(0.,0.18,bay)*smoothstep(1.,0.82,bay))*(0.6+0.4*step(0.2,rkH(vec2(floor((vRP.x+vRP.y)/2.375+0.5),floor((vY-${F(PG)})/3.75))))); }
   else totalEmissiveRadiance+=vec3(0.3,0.88,1.)*0.55*uPG;`); };
@@ -1908,14 +1914,20 @@ function rinkHockey(step,t,A){ const R=RINK, H=RKS.hk, pk=H.pk, want=RKS.hkOn, p
     const tb=a.gk?0:Math.max(-0.38,Math.min(0.38,Math.atan(v*w/Math.max(step,1e-3)/9.8)*1.2)); a.bank+=(tb-a.bank)*Math.min(1,step*4);
     if(!a.gk){ const fast=v>1.4||(a.fast&&v>0.9); rkAnim(a,fast?17:10,a.rate); a.fast=fast; }
     pmR(A,a.i,a.x,PG+0.08,a.z,a.yaw,-a.bank,a.sc); } }
-// shared material for the resurfacer and the hockey kit: vertex colours; aGlow <= 0.86 lamps, 5 = rotating amber beacon, 7 = puck
-// (moved by uPk = (x, z, shown) in the vertex shader, so the kit stays one draw)
+// shared material for the resurfacer and the hockey kit: vertex colours; aGlow <= 0.86 lamps, 2 = pearl shell, 3 = tinted canopy glass,
+// 5 = rotating amber halo ring (centred at the pod's mast), 7 = puck (moved by uPk = (x, z, shown) in the vertex shader, so the kit
+// stays one draw), 8 = the pod's cyan conditioner blade (shimmers)
 const rkKitMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.5,metalness:0.1,vertexColors:true});
 rkKitMat.onBeforeCompile=sh=>{ sh.uniforms.uT=uTime; sh.uniforms.uPk=RKS.uPk; sh.uniforms.uPG=uPG;
   sh.vertexShader='uniform vec3 uPk;\nattribute float aGlow;\nvarying float vGlow;\nvarying vec3 vLP;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-    `#include <begin_vertex>\nvGlow=aGlow; vLP=position; if(aGlow>6.5){ transformed.xz+=uPk.xy-vec2(${RINK.x.toFixed(1)},${RINK.z.toFixed(1)}); transformed.y-=2.*(1.-step(0.5,uPk.z)); }`);
-  sh.fragmentShader='uniform float uT, uPG;\nvarying float vGlow;\nvarying vec3 vLP;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-  if(vGlow>4.5&&vGlow<5.5) totalEmissiveRadiance+=vec3(1.,0.55,0.08)*(0.15+0.71*pow(max(0.,cos(atan(vLP.x,vLP.z-0.55)-uT*7.)),4.));
+    `#include <begin_vertex>\nvGlow=aGlow; vLP=position; if(aGlow>6.5&&aGlow<7.5){ transformed.xz+=uPk.xy-vec2(${RINK.x.toFixed(1)},${RINK.z.toFixed(1)}); transformed.y-=2.*(1.-step(0.5,uPk.z)); }`);
+  sh.fragmentShader='uniform float uT, uPG;\nvarying float vGlow;\nvarying vec3 vLP;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  if(vGlow>1.5&&vGlow<3.5) roughnessFactor=vGlow<2.5?0.26:0.04;`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  if(vGlow>4.5&&vGlow<5.5) totalEmissiveRadiance+=vec3(1.,0.55,0.08)*(0.15+0.71*pow(max(0.,cos(atan(vLP.x,vLP.z+0.72)-uT*5.)),4.));
+  else if(vGlow>7.5&&vGlow<8.5) totalEmissiveRadiance+=vec3(0.25,0.85,1.)*(0.6+0.22*sin(uT*9.+vLP.x*7.));
+  else if(vGlow>1.5&&vGlow<2.5){ float fr=1.-abs(dot(normal,normalize(vViewPosition))); // pearl: faint cool-pink sheen at grazing angles
+    diffuseColor.rgb*=mix(vec3(1.),vec3(0.9,0.97,1.06)+vec3(0.06,0.,0.)*sin(fr*6.),fr*fr); totalEmissiveRadiance+=vColor.rgb*0.12*uPG; }
+  else if(vGlow>2.5&&vGlow<3.5) totalEmissiveRadiance+=vec3(0.1,0.55,0.7)*(0.04+0.22*smoothstep(1.2,0.92,vLP.y)); // canopy: lit dash under tinted glass
   else if(vGlow<4.5) totalEmissiveRadiance+=vColor.rgb*(vGlow>0.3?vGlow:vGlow+0.2*uPG);`); }; // lamps <=0.86; the rest gets a little floodlight fill at night
 // hockey goals (red frame, white net) at both goal lines + the puck; only shown around hockey sessions
 const rinkKit=(()=>{ const D=pBuf(), R=RINK, y0=PG+0.08, red=C(0xd01c22), net=C(0xe4e8ec), L=Math.hypot(0.3,1.2), ang=Math.atan2(0.3,1.2);
@@ -1926,20 +1938,44 @@ const rinkKit=(()=>{ const D=pBuf(), R=RINK, y0=PG+0.08, red=C(0xd01c22), net=C(
     pAdd(D,gBox,gx+s*0.35,y0+1.2,R.z,0.7,0.012,1.83,net,0); pAdd(D,gBox,gx+s*0.85,y0+0.6,R.z,0.012,L,1.83,net,0,0,0,s*ang); });
   pAdd(D,gCyl16,R.x,y0+0.0125,R.z,0.065,0.025,0.065,C(0x101012),7);
   const m=new THREE.Mesh(pGeo(D),rkKitMat); m.name='rinkKit'; m.visible=false; scene.add(m); return m; })();
-// the ice resurfacer (generic; no brand): white body with a teal stripe and snow tank, open driver seat at the front left, headlights,
-// tail lamps, conditioner box at the back with a towel dragging on the ice, rotating amber beacon. Local +z forward, y=0 on the ice.
-const rinkMach=(()=>{ const D=pBuf(), wh=C(0xe6eaec), tl=C(0x1f8a96), dk=C(0x262a30), bl=C(0x141619), gr=C(0x3a4048);
-  pAdd(D,gBox,0,0.62,0.05,2.05,0.72,3.7,wh,0); pAdd(D,gBox,0,0.2,0.05,2.09,0.2,3.76,dk,0); pAdd(D,gBox,0,0.83,0.05,2.07,0.1,3.72,tl,0);
-  pAdd(D,gBox,-0.05,1.42,-0.5,1.95,0.95,2.45,tl,0); pAdd(D,gBox,-0.05,1.92,-0.5,1.85,0.06,2.35,wh,0);
-  pAdd(D,gBox,-0.45,1.18,1.15,1.0,0.4,1.3,wh,0);
-  pAdd(D,gBox,0.5,1.06,1.0,0.6,0.12,0.55,bl,0); pAdd(D,gBox,0.5,1.4,0.72,0.6,0.6,0.1,bl,0);
-  pAdd(D,gCyl16,0.5,1.28,1.5,0.03,0.5,0.03,dk,0,0,-0.45); pAdd(D,gWheel,0.5,1.5,1.4,0.18,0.18,0.18,bl,0,0,Math.PI/2-0.5);
-  [-0.72,0.72].forEach(x=>pAdd(D,gBox,x,0.7,1.92,0.28,0.14,0.04,C(0xfff2d8),0.82));
-  [-0.85,0.85].forEach(x=>pAdd(D,gBox,x,0.72,-1.82,0.16,0.1,0.04,C(0xff3a2a),0.6));
-  [[-1.03,1.15],[1.03,1.15],[-1.03,-1.05],[1.03,-1.05]].forEach(([x,z])=>pAdd(D,gCyl16,x,0.32,z,0.32,0.2,0.32,bl,0,0,0,Math.PI/2));
-  pAdd(D,gBox,0,0.32,-2.2,2.3,0.42,0.5,gr,0); [-0.7,0.7].forEach(x=>pAdd(D,gBox,x,0.42,-1.9,0.12,0.12,0.4,dk,0));
-  pAdd(D,gBox,0,0.012,-2.9,2.2,0.02,0.9,C(0x8fa9bb),0);
-  pAdd(D,gCyl16,0,2.06,0.55,0.04,0.24,0.04,dk,0); pAdd(D,gCyl16,0,2.26,0.55,0.11,0.16,0.11,C(0xffa21f),5);
+// M-034: the ice resurfacer as a 2140 autonomous hover-pod (generic; no brand): one lofted pearl shell (graphite skirt), tinted
+// canopy bubble, no wheels (floats ~0.25 m; 4 cyan thrust pads underneath, 2 rear thrust rings), cyan light strips along the flanks,
+// small glowing "ICE" panels, amber halo beacon ring floating over the hump, and a cyan conditioner blade across the rear at ice level.
+// The under-glow and blade light on the ice come from the ice shader (RINK.uPod). Local +z forward, y=0 on the ice. No rand().
+const rinkMach=(()=>{ const D=pBuf(), pearl=C(0xeef1f4), skirt=C(0x2a3038), dk=C(0x1c2026), cy=C(0x3fd8ff), am=C(0xffa21f), glass=C(0x0f2c38),
+    NZ=isMobile?14:26, NR=isMobile?14:24, Z0=-1.9, Z1=1.95, sst=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); },
+    sp=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
+  const prof=z=>{ let e=1; if(z>1.45){ const t=(z-1.45)/(Z1-1.45); e=Math.sqrt(Math.max(0,1-t*t)); } else if(z<-1.6){ const t=(-1.6-z)/(-1.6-Z0); e=Math.sqrt(Math.max(0,1-t*t)); }
+    const w=1.03*(1-0.18*sst(0.9,1.95,z))*e, bot=0.3+0.06*sst(1.0,1.95,z), top=0.98+0.17*Math.exp(-(((z+0.75)/0.55)**2))-0.33*sst(0.5,1.95,z);
+    return {w,bot,mid:(top+bot)/2,hh:(top-bot)/2*Math.pow(e,0.7)}; };
+  const sec=(z,v)=>{ const P=prof(z), th=-Math.PI/2+v*Math.PI*2, c=Math.cos(th), s=Math.sin(th); return [P.w*sp(c,0.4),P.mid+P.hh*sp(s,s>0?0.55:0.35)]; };
+  const sideX=(z,y)=>{ let bx=0, bd=9; for(let i=0;i<=100;i++){ const q=sec(z,i/200); const d=Math.abs(q[1]-y); if(d<bd){ bd=d; bx=q[0]; } } return bd<0.03?bx:0; };
+  const endZ=(x,y,dir)=>{ for(let z=dir>0?Z1:Z0;dir>0?z>0:z<0;z-=dir*0.005) if(sideX(z,y)>=x) return z; return 0; };
+  // lofted shell (denser rings towards the rounded ends); colour: graphite skirt blending into pearl above the hover pads
+  const pos=[], idx=[]; for(let i=0;i<=NZ;i++){ const z=Z0+(Z1-Z0)*(0.5-0.5*Math.cos(Math.PI*i/NZ)); for(let j=0;j<=NR;j++){ const q=sec(z,j/NR); pos.push(q[0],q[1],z); } }
+  for(let i=0;i<NZ;i++) for(let j=0;j<NR;j++){ const a=i*(NR+1)+j, b=a+NR+1; idx.push(a,a+1,b,a+1,b+1,b); }
+  let sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); sg.setIndex(idx); sg.computeVertexNormals(); sg=sg.toNonIndexed();
+  { const P=sg.attributes.position.array, N=sg.attributes.normal.array; for(let i=0;i<P.length;i+=3){ const k=sst(0.36,0.52,P[i+1]);
+      D.p.push(P[i],P[i+1],P[i+2]); D.n.push(N[i],N[i+1],N[i+2]); D.c.push(skirt.r+(pearl.r-skirt.r)*k,skirt.g+(pearl.g-skirt.g)*k,skirt.b+(pearl.b-skirt.b)*k); D.g.push(2); } sg.dispose(); }
+  // tinted canopy bubble over the front (autonomous: no driver)
+  pAdd(D,NI(new THREE.SphereGeometry(1,isMobile?14:22,isMobile?8:12,0,Math.PI*2,0,Math.PI*0.55)),0,0.86,0.38,0.64,0.52,0.86,glass,3);
+  // flank light strips (follow the shell just under the belt line) and the "ICE" panels
+  [-1,1].forEach(f=>{ for(let z=-1.68;z<1.62;z+=0.16){ const za=z, zb=Math.min(1.7,z+0.16), pa=sec(za,0.23), pb=sec(zb,0.23), xa=pa[0]*f, xb=pb[0]*f, dx=xb-xa, dz=zb-za;
+      pAdd(D,gBox,(xa+xb)/2+f*0.012,(pa[1]+pb[1])/2,(za+zb)/2,0.025,0.035,Math.hypot(dx,dz)+0.01,cy,0.8,Math.atan2(dx,dz)); }
+    const zc=-0.6, yc=0.8, px=sideX(zc,yc); pAdd(D,gBox,f*(px+0.004),yc,zc,0.02,0.32,0.66,C(0x0d1a22),0.02);
+    const L=(a0,b0,wa,hb)=>{ const a=a0+wa/2-0.22, b=b0+hb/2-0.11, y=yc+b, z=zc-f*a; pAdd(D,gBox,f*(sideX(z,y)+0.018),y,z,0.012,hb,wa,cy,0.78); };
+    L(0,0,0.035,0.22); L(0.1,0,0.035,0.22); L(0.1,0,0.14,0.035); L(0.1,0.185,0.14,0.035); L(0.3,0,0.035,0.22); L(0.3,0,0.14,0.035); L(0.3,0.0925,0.11,0.035); L(0.3,0.185,0.14,0.035); });
+  // eye-like head lamps on the nose, tail light bars and two cyan thrust rings at the stern
+  [-1,1].forEach(f=>{ const zh=endZ(0.42,0.5,1); pAdd(D,gBox,f*0.42,0.5,zh-0.03,0.3,0.05,0.08,C(0xf2f8ff),0.84,f*0.35);
+    const zt=endZ(0.36,0.82,-1); pAdd(D,gBox,f*0.36,0.82,zt+0.02,0.26,0.035,0.06,C(0xff3a2a),0.6,-f*0.5);
+    const zr=endZ(0.33,0.6,-1); pAdd(D,gCyl16,f*0.33,0.6,zr+0.01,0.09,0.03,0.09,dk,0,0,Math.PI/2); pAdd(D,gRing,f*0.33,0.6,zr-0.01,0.1,0.1,0.1,cy,0.7); });
+  // hover pads underneath (glow down onto the ice; the ice shader adds the pool of light)
+  [[-0.58,1.0],[0.58,1.0],[-0.58,-1.05],[0.58,-1.05]].forEach(([x,z])=>pAdd(D,gCyl16,x,0.29,z,0.22,0.03,0.22,cy,0.86));
+  // amber halo beacon ring floating just above the rear hump
+  pAdd(D,NI(new THREE.TorusGeometry(0.36,0.03,6,isMobile?20:36)),0,1.29,-0.72,1,1,1,am,5,0,Math.PI/2);
+  // conditioner: slim pearl housing on two struts and the glowing cyan blade at ice level (2.05 m, the strip it wets)
+  [-0.6,0.6].forEach(x=>pAdd(D,gBox,x,0.33,-1.92,0.08,0.08,0.4,skirt,2)); pAdd(D,gCyl16,0,0.22,-2.1,0.075,2.08,0.075,pearl,2,0,0,Math.PI/2);
+  pAdd(D,gBox,0,0.12,-2.16,2.06,0.13,0.03,skirt,2); pAdd(D,gBox,0,0.055,-2.2,2.05,0.035,0.07,cy,8);
   const m=new THREE.Mesh(pGeo(D),rkKitMat); m.name='rinkMachine'; m.castShadow=!isMobile; m.receiveShadow=true; m.visible=false; scene.add(m); return m; })();
 // resurfacer route: out of the rink-house door, through the gate, then six overlapping laps (2.05 m conditioner, 1.85 m apart) that
 // work inward from the boards, each starting a little further along the south side; back out the same way. 6.2 m/s on the ice.
@@ -1957,12 +1993,15 @@ function rkZAt(s,o){ const P=RKZ; s=Math.max(0,Math.min(P.len,s)); let lo=0, hi=
 function rkZS(tm){ const P=RKZ; tm=Math.max(0,Math.min(P.dur,tm)); let lo=0, hi=P.T.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(P.T[m]<=tm) lo=m; else hi=m; }
   return P.L[lo]+(P.L[hi]-P.L[lo])*((tm-P.T[lo])/((P.T[hi]-P.T[lo])||1)); }
 const RKZa={x:0,z:0}, RKZb={x:0,z:0}, RKZc={x:0,z:0};
-function rinkMachine(step,t,A){ const res=RKS.sess===1||RKS.sess===3, tm=RKS.tt-RKS.MS, on=res&&tm>=0&&tm<=RKZ.dur;
-  rinkMach.visible=on&&!RKS.far; if(!on){ A.fill(0,RKDRV.i*16,RKDRV.i*16+16); RKS.condPrev=null; return; }
-  const s=rkZS(tm); rkZAt(s,RKZa); rkZAt(s+1.4,RKZb); rkZAt(s-1.4,RKZc); const yaw=Math.atan2(RKZb.x-RKZc.x,RKZb.z-RKZc.z), cy=Math.cos(yaw), sy=Math.sin(yaw);
-  rinkMach.position.set(RKZa.x,PG+0.08,RKZa.z); rinkMach.rotation.y=yaw;
-  pmR(A,RKDRV.i,RKZa.x+cy*0.5+sy*1.0,PG+0.08+1.12,RKZa.z-sy*0.5+cy*1.0,yaw,0,1);
-  rkZAt(s-2.3,RKZb); RKS.condNow=[RKZb.x,RKZb.z]; } // the conditioner, 2.3 m behind the axle centre, wipes the ice on the next mark tick
+function rinkMachine(step,t,A){ const res=RKS.sess===1||RKS.sess===3, tm=RKS.tt-RKS.MS, on=res&&tm>=0&&tm<=RKZ.dur, U=RINK.uPod.value;
+  A.fill(0,RKDRV.i*16,RKDRV.i*16+16); // M-034: the pod is autonomous, so the old driver instance stays hidden
+  rinkMach.visible=on&&!RKS.far; if(!on){ RKS.condPrev=null; U.w=0; RKS.mYaw=undefined; return; }
+  const s=rkZS(tm); rkZAt(s,RKZa); rkZAt(s+1.4,RKZb); rkZAt(s-1.4,RKZc); const yaw=Math.atan2(RKZb.x-RKZc.x,RKZb.z-RKZc.z);
+  // M-034: hover bob, and a slight bank into the turns from the yaw rate
+  let dy=RKS.mYaw===undefined?0:yaw-RKS.mYaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); RKS.mYaw=yaw;
+  const tb=Math.max(-0.08,Math.min(0.08,-0.1*dy/Math.max(step,1e-3))); RKS.mBank=(RKS.mBank||0)+(tb-(RKS.mBank||0))*Math.min(1,step*3);
+  rinkMach.position.set(RKZa.x,PG+0.08+0.018*Math.sin(t*2.3),RKZa.z); rinkMach.rotation.set(0,yaw,RKS.mBank); U.set(RKZa.x,RKZa.z,yaw,RKS.far?0:1);
+  rkZAt(s-2.3,RKZb); RKS.condNow=[RKZb.x,RKZb.z]; } // the conditioner blade, 2.2-2.3 m behind the centre, wipes the ice on the next mark tick
 // mark tick: dry the water, wipe under the conditioner, add blade lines for everyone skating, hockey stop sprays; upload only when near
 function rkStroke(a,t){ if(a.mx!==undefined&&rkSD(a.x,a.z)<-0.1) RKMK.blade(a.mx,a.mz,a.x,a.z,0.22*Math.sin(t*(a.rate||2)+a.ph)); a.mx=a.x; a.mz=a.z; }
 function rinkMarks(step,t){ const K=RKMK; RKS.mk+=step; const TK=isMobile?0.4:0.25; if(RKS.mk<TK) return; const dt=RKS.mk; RKS.mk=0;
