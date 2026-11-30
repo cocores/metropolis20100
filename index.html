@@ -208,6 +208,7 @@ body.hunting.mousectl:not(.onfoot) .copbtns{right:100px;}
 #carBtn{border-color:#7fb4ff;} #scanBtn{border-color:#22e6ff;} #scanBtn.on{background:rgba(34,230,255,.55);} #detainBtn{border-color:#ff5a72;background:rgba(214,36,66,.88);color:#fff;}
 .copbtns button.dim{opacity:.5;}
 #actBtn{border-color:#3dffb0;background:rgba(18,120,84,.9);color:#fff;} #actBtn[hidden]{display:none;}
+body.rkdrive #carBtn,body.rkdrive #scanBtn,body.rkdrive #detainBtn,body.rkdrive #cross,body.rkdrive #lockBox{display:none!important;} /* M-037: only Get out while driving the resurfacer */
 #rideHud{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 84px);max-width:calc(100% - 24px);box-sizing:border-box;padding:8px 16px;border-radius:14px;
   background:rgba(8,12,26,.84);border:1px solid rgba(34,230,255,.5);color:#fff;text-align:center;pointer-events:none;white-space:nowrap;}
 #rideHud[hidden]{display:none;} #rideHud b{display:block;font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;font-weight:800;font-size:22px;line-height:1.1;} #rideHud span{display:block;font-size:13px;color:var(--muted);}
@@ -1889,6 +1890,7 @@ function updateRink(step,t){ const A=rinkPeopleM.instanceMatrix.array, S0=RINK.s
   rinkPublic(step,t,A); rinkHockey(step,t,A); rinkMachine(step,t,A); rinkMarks(step,t);
   RKP.forEach(a=>{ if(!a.tow) return; const p=a.tow, s=Math.sin(p.yaw), c=Math.cos(p.yaw), w=p.st===2||p.st===4, sd=p.st===3; // the child glides just behind the parent's left hand
     rkAnim(a,sd?4:w?0:13,w?6.2:1); pmR(A,a.i,p.x-s*0.42+c*0.5,w||sd?PG+0.05:PG+0.08,p.z-c*0.42-s*0.5,p.yaw,-p.bank*0.6,a.sc); });
+  rkShove(A); // M-037: skaters ease aside around the resurfacer when it is driven among them
   if(RKS.animDirty){ rinkPeopleM.geometry.attributes.iAnim.needsUpdate=true; RKS.animDirty=false; }
   rinkPeopleM.instanceMatrix.needsUpdate=true; }
 /* ---------- M-032 rink sessions: public skate -> resurface -> hockey -> resurface, looping. The session clock advances with the frame
@@ -2042,48 +2044,51 @@ const rinkKit=(()=>{ const D=pBuf(), R=RINK, y0=PG+0.08, red=C(0xd01c22), net=C(
     pAdd(D,gBox,gx+s*0.35,y0+1.2,R.z,0.7,0.012,1.83,net,0); pAdd(D,gBox,gx+s*0.85,y0+0.6,R.z,0.012,L,1.83,net,0,0,0,s*ang); });
   pAdd(D,gCyl16,R.x,y0+0.0125,R.z,0.065,0.025,0.065,C(0x101012),7);
   const m=new THREE.Mesh(pGeo(D),rkKitMat); m.name='rinkKit'; m.visible=false; scene.add(m); return m; })();
-// M-034: the ice resurfacer as a 2140 autonomous hover-pod (generic; no brand): one lofted pearl shell (graphite skirt), tinted
-// canopy bubble, no wheels (floats ~0.25 m; 4 cyan thrust pads underneath, 2 rear thrust rings), cyan light strips along the flanks,
-// a sponsor wrap on both flanks (M-035, rinkAd below), amber halo beacon ring floating over the hump, and a cyan conditioner blade across the rear at ice level.
+// M-034/M-037: the ice resurfacer as a boxy 2140 autonomous hover machine (generic; no brand): chamfered graphite skirt and pearl slab,
+// tinted glass cab at the front, raised snow-tank deck, no wheels (floats ~0.14 m on 4 corner hover pads with cyan under-glow), cyan
+// light seams along the panel edges, a sponsor wrap on both flat flanks (M-035, rinkAd below), amber halo beacon on a mast over the
+// deck, and a cyan conditioner blade across the rear at ice level. The player can drive it on foot at the rink (M-037, rkDrive*).
 // The under-glow and blade light on the ice come from the ice shader (RINK.uPod). Local +z forward, y=0 on the ice. No rand().
-const rinkMach=(()=>{ const D=pBuf(), pearl=C(0xeef1f4), skirt=C(0x2a3038), dk=C(0x1c2026), cy=C(0x3fd8ff), am=C(0xffa21f), glass=C(0x0f2c38),
-    NZ=isMobile?14:26, NR=isMobile?14:24, Z0=-1.9, Z1=1.95, sst=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); },
-    sp=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
-  const prof=z=>{ let e=1; if(z>1.45){ const t=(z-1.45)/(Z1-1.45); e=Math.sqrt(Math.max(0,1-t*t)); } else if(z<-1.6){ const t=(-1.6-z)/(-1.6-Z0); e=Math.sqrt(Math.max(0,1-t*t)); }
-    const w=1.03*(1-0.18*sst(0.9,1.95,z))*e, bot=0.3+0.06*sst(1.0,1.95,z), top=0.98+0.17*Math.exp(-(((z+0.75)/0.55)**2))-0.33*sst(0.5,1.95,z);
-    return {w,bot,mid:(top+bot)/2,hh:(top-bot)/2*Math.pow(e,0.7)}; };
-  const sec=(z,v)=>{ const P=prof(z), th=-Math.PI/2+v*Math.PI*2, c=Math.cos(th), s=Math.sin(th); return [P.w*sp(c,0.4),P.mid+P.hh*sp(s,s>0?0.55:0.35)]; };
-  const sideX=(z,y)=>{ let bx=0, bd=9; for(let i=0;i<=100;i++){ const q=sec(z,i/200); const d=Math.abs(q[1]-y); if(d<bd){ bd=d; bx=q[0]; } } return bd<0.03?bx:0; };
-  const endZ=(x,y,dir)=>{ for(let z=dir>0?Z1:Z0;dir>0?z>0:z<0;z-=dir*0.005) if(sideX(z,y)>=x) return z; return 0; };
-  // lofted shell (denser rings towards the rounded ends); colour: graphite skirt blending into pearl above the hover pads
-  const pos=[], idx=[]; for(let i=0;i<=NZ;i++){ const z=Z0+(Z1-Z0)*(0.5-0.5*Math.cos(Math.PI*i/NZ)); for(let j=0;j<=NR;j++){ const q=sec(z,j/NR); pos.push(q[0],q[1],z); } }
-  for(let i=0;i<NZ;i++) for(let j=0;j<NR;j++){ const a=i*(NR+1)+j, b=a+NR+1; idx.push(a,a+1,b,a+1,b+1,b); }
-  let sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); sg.setIndex(idx); sg.computeVertexNormals(); sg=sg.toNonIndexed();
-  { const P=sg.attributes.position.array, N=sg.attributes.normal.array; for(let i=0;i<P.length;i+=3){ const k=sst(0.36,0.52,P[i+1]);
-      D.p.push(P[i],P[i+1],P[i+2]); D.n.push(N[i],N[i+1],N[i+2]); D.c.push(skirt.r+(pearl.r-skirt.r)*k,skirt.g+(pearl.g-skirt.g)*k,skirt.b+(pearl.b-skirt.b)*k); D.g.push(2); } sg.dispose(); }
-  // tinted canopy bubble over the front (autonomous: no driver)
-  pAdd(D,NI(new THREE.SphereGeometry(1,isMobile?14:22,isMobile?8:12,0,Math.PI*2,0,Math.PI*0.55)),0,0.86,0.38,0.64,0.52,0.86,glass,3);
-  // flank light strips (follow the shell just under the belt line); M-035: the flanks above them carry the sponsor wrap (rinkAd)
-  [-1,1].forEach(f=>{ for(let z=-1.68;z<1.62;z+=0.16){ const za=z, zb=Math.min(1.7,z+0.16), pa=sec(za,0.23), pb=sec(zb,0.23), xa=pa[0]*f, xb=pb[0]*f, dx=xb-xa, dz=zb-za;
-      pAdd(D,gBox,(xa+xb)/2+f*0.012,(pa[1]+pb[1])/2,(za+zb)/2,0.025,0.035,Math.hypot(dx,dz)+0.01,cy,0.8,Math.atan2(dx,dz)); }
-  });
-  // eye-like head lamps on the nose, tail light bars and two cyan thrust rings at the stern
-  [-1,1].forEach(f=>{ const zh=endZ(0.42,0.5,1); pAdd(D,gBox,f*0.42,0.5,zh-0.03,0.3,0.05,0.08,C(0xf2f8ff),0.84,f*0.35);
-    const zt=endZ(0.36,0.82,-1); pAdd(D,gBox,f*0.36,0.82,zt+0.02,0.26,0.035,0.06,C(0xff3a2a),0.6,-f*0.5);
-    const zr=endZ(0.33,0.6,-1); pAdd(D,gCyl16,f*0.33,0.6,zr+0.01,0.09,0.03,0.09,dk,0,0,Math.PI/2); pAdd(D,gRing,f*0.33,0.6,zr-0.01,0.1,0.1,0.1,cy,0.7); });
-  // hover pads underneath (glow down onto the ice; the ice shader adds the pool of light)
-  [[-0.58,1.0],[0.58,1.0],[-0.58,-1.05],[0.58,-1.05]].forEach(([x,z])=>pAdd(D,gCyl16,x,0.29,z,0.22,0.03,0.22,cy,0.86));
-  // amber halo beacon ring floating just above the rear hump
-  pAdd(D,NI(new THREE.TorusGeometry(0.36,0.03,6,isMobile?20:36)),0,1.29,-0.72,1,1,1,am,5,0,Math.PI/2);
-  // conditioner: slim pearl housing on two struts and the glowing cyan blade at ice level (2.05 m, the strip it wets)
-  [-0.6,0.6].forEach(x=>pAdd(D,gBox,x,0.33,-1.92,0.08,0.08,0.4,skirt,2)); pAdd(D,gCyl16,0,0.22,-2.1,0.075,2.08,0.075,pearl,2,0,0,Math.PI/2);
+const rinkMach=(()=>{ const D=pBuf(), pearl=C(0xeef1f4), skirt=C(0x2a3038), dk=C(0x1c2026), cy=C(0x3fd8ff), am=C(0xffa21f), glass=C(0x0f2c38), wh=C(0xf2f8ff), rd=C(0xff3a2a);
+  // M-037 chamfered block: box centred (x,y,z), half sizes h*, every edge bevelled by a* (per axis), x narrowed towards the top by
+  // `tp` (0-1) and the front face (+z) raked back by `rk` m at the top; flat-shaded triangles straight into D
+  const cbox=(x,y,z,hx,hy,hz,ax,ay,az,col,gl,tp,rk)=>{ const S=[-1,1], P=(sx,sy,sz,k)=>{ let px=sx*(hx-(k?ax:0)), py=sy*(hy-(k!==1?ay:0)), pz=sz*(hz-(k!==2?az:0));
+      if(k===1) py=sy*hy; if(k===2) pz=sz*hz; if(k===0) px=sx*hx; const v=(py+hy)/(2*hy); px*=1-(tp||0)*v; if(pz>0) pz-=(rk||0)*v; return [px+x,py+y,pz+z]; };
+    const tri=(a,b,c)=>{ const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2]; let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      const l=Math.hypot(nx,ny,nz)||1, mx=(a[0]+b[0]+c[0])/3-x, my=(a[1]+b[1]+c[1])/3-y, mz=(a[2]+b[2]+c[2])/3-z, f=nx*mx+ny*my+nz*mz<0?-1:1;
+      for(const q of f>0?[a,b,c]:[a,c,b]){ D.p.push(q[0],q[1],q[2]); D.n.push(nx/l*f,ny/l*f,nz/l*f); D.c.push(col.r,col.g,col.b); D.g.push(gl); } };
+    const quad=(a,b,c,d)=>{ tri(a,b,c); tri(a,c,d); };
+    for(const s of S){ quad(P(s,-1,-1,0),P(s,1,-1,0),P(s,1,1,0),P(s,-1,1,0)); quad(P(-1,s,-1,1),P(1,s,-1,1),P(1,s,1,1),P(-1,s,1,1)); quad(P(-1,-1,s,2),P(1,-1,s,2),P(1,1,s,2),P(-1,1,s,2));
+      for(const t of S){ quad(P(s,t,-1,0),P(s,t,1,0),P(s,t,1,1),P(s,t,-1,1)); quad(P(s,-1,t,0),P(s,1,t,0),P(s,1,t,2),P(s,-1,t,2)); quad(P(-1,s,t,1),P(1,s,t,1),P(1,s,t,2),P(-1,s,t,2));
+        for(const u of S) tri(P(s,t,u,0),P(s,t,u,1),P(s,t,u,2)); } } };
+  // M-037 boxy 2140 resurfacer: graphite hover skirt, a chamfered pearl slab (wedge nose, flat flanks for the wrap, flat deck), a raised
+  // snow-tank deck at the rear, a tinted glass cab with a pearl roof cap at the front, cyan light seams along the panel edges
+  cbox(0,0.36,0.02,1.07,0.12,1.9,0.06,0.05,0.12,skirt,2,0,0.08);           // hover skirt (y 0.24-0.48)
+  cbox(0,0.765,0,1.03,0.295,1.84,0.1,0.07,0.16,pearl,2,0.05,0.3);           // main slab (y 0.47-1.06)
+  cbox(0,1.12,-0.96,0.8,0.08,0.74,0.07,0.04,0.07,pearl,2,0.06,0);           // snow-tank deck
+  cbox(0,1.33,0.6,0.84,0.28,0.6,0.1,0.08,0.12,glass,3,0.16,0.36);           // glass cab (lit dash under tinted glass, rkKitMat code 3)
+  cbox(0,1.625,0.43,0.74,0.025,0.48,0.04,0.015,0.05,pearl,2,0,0.04);        // cab roof cap
+  cbox(0,0.33,1.93,0.96,0.07,0.06,0.03,0.03,0.02,dk,0);                     // front bumper bar
+  // light seams: belt line, deck edges, uprights framing the wrap, a full-width head-lamp bar, a red tail bar and the cab roof edge
+  [-1,1].forEach(f=>{ pAdd(D,gBox,f*1.045,0.478,0.02,0.02,0.026,3.5,cy,0.8); pAdd(D,gBox,f*0.875,1.068,-0.4,0.025,0.014,2.6,cy,0.7);
+    [-1.7,0.06].forEach(z=>pAdd(D,gBox,f*1.012,0.77,z,0.02,0.4,0.022,cy,0.7,0,0,f*0.087));
+    pAdd(D,gBox,f*0.76,1.6,0.43,0.02,0.02,0.94,cy,0.6); pAdd(D,gBox,f*0.62,0.33,1.995,0.34,0.035,0.012,am,0.5); });
+  pAdd(D,gBox,0,0.6,1.79,1.62,0.05,0.04,wh,0.84,0,-0.47); pAdd(D,gBox,0,0.92,-1.85,1.5,0.04,0.03,rd,0.6);
+  pAdd(D,gBox,0,1.065,-1.82,1.2,0.014,0.025,cy,0.7);
+  // hover pads at the four corners: graphite pods with cyan under-glow (the ice shader adds the pool of light)
+  [[-0.72,1.22],[0.72,1.22],[-0.72,-1.2],[0.72,-1.2]].forEach(([x,z])=>{ cbox(x,0.2,z,0.3,0.06,0.42,0.05,0.03,0.08,dk,0); pAdd(D,gBox,x,0.135,z,0.5,0.012,0.7,cy,0.86); });
+  // amber halo beacon on a short mast over the snow tank (rkKitMat code 5 spins around local z=-0.72)
+  pAdd(D,gCyl16,0,1.3,-0.72,0.035,0.24,0.035,dk,0); pAdd(D,NI(new THREE.TorusGeometry(0.32,0.028,6,isMobile?20:36)),0,1.46,-0.72,1,1,1,am,5,0,Math.PI/2);
+  // conditioner: boxy pearl housing on two struts and the glowing cyan blade at ice level (2.05 m, the strip it wets)
+  [-0.6,0.6].forEach(x=>pAdd(D,gBox,x,0.33,-1.94,0.08,0.08,0.36,skirt,2)); cbox(0,0.22,-2.1,1.04,0.07,0.07,0.02,0.02,0.02,pearl,2);
   pAdd(D,gBox,0,0.12,-2.16,2.06,0.13,0.03,skirt,2); pAdd(D,gBox,0,0.055,-2.2,2.05,0.035,0.07,cy,8);
   const m=new THREE.Mesh(pGeo(D),rkKitMat); m.name='rinkMachine'; m.castShadow=!isMobile; m.receiveShadow=true; m.visible=false; scene.add(m);
   // M-035: sponsor wrap for a fictional robotics firm on both flanks. One canvas texture (map + emissive mask: dark glossy ground,
-  // pearl/cyan/amber artwork) on a curved strip that hugs the shell 12 mm proud. Both flanks in one mesh (+1 draw call); u runs
-  // left-to-right as seen from each side, so neither reads mirrored. A child of the pod: hidden with it. No rand().
-  const sx=(z,y)=>{ let p=sec(z,0); for(let i=1;i<=400;i++){ const q=sec(z,i/800); if((p[1]-y)*(q[1]-y)<=0){ const k=(y-p[1])/((q[1]-p[1])||1); return p[0]+(q[0]-p[0])*k; } p=q; } return p[0]; };
-  const AZ0=-1.25, AZ1=0.35, AY0=0.54, AY1=0.94, NU=isMobile?10:24, NV=isMobile?4:8, ap=[], au=[], ai=[];
+  // pearl/cyan/amber artwork). M-037: a flat panel on each flat slab flank (which leans in 5% towards the deck), 12 mm proud, framed by
+  // the cyan upright seams. Both flanks in one mesh (+1 draw call); u runs left-to-right as seen from each side, so neither reads
+  // mirrored. A child of the pod: hidden with it. No rand().
+  const sx=(z,y)=>1.03*(1-0.05*(y-0.47)/0.59);
+  const AZ0=-1.62, AZ1=-0.02, AY0=0.57, AY1=0.97, NU=2, NV=1, ap=[], au=[], ai=[];
   [-1,1].forEach(f=>{ const b=ap.length/3; for(let i=0;i<=NU;i++) for(let j=0;j<=NV;j++){ const u=i/NU, v=j/NV, z=f>0?AZ1-(AZ1-AZ0)*u:AZ0+(AZ1-AZ0)*u, y=AY0+(AY1-AY0)*v;
       ap.push(f*(sx(z,y)+0.012),y,z); au.push(u,v); }
     for(let i=0;i<NU;i++) for(let j=0;j<NV;j++){ const a=b+i*(NV+1)+j, c=a+NV+1; ai.push(a,c,a+1,c,c+1,a+1); } });
@@ -2128,16 +2133,64 @@ function rkZAt(s,o){ const P=RKZ; s=Math.max(0,Math.min(P.len,s)); let lo=0, hi=
 function rkZS(tm){ const P=RKZ; tm=Math.max(0,Math.min(P.dur,tm)); let lo=0, hi=P.T.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(P.T[m]<=tm) lo=m; else hi=m; }
   return P.L[lo]+(P.L[hi]-P.L[lo])*((tm-P.T[lo])/((P.T[hi]-P.T[lo])||1)); }
 const RKZa={x:0,z:0}, RKZb={x:0,z:0}, RKZc={x:0,z:0};
-function rinkMachine(step,t,A){ const res=RKS.sess===1||RKS.sess===3, tm=RKS.tt-RKS.MS, on=res&&tm>=0&&tm<=RKZ.dur, U=RINK.uPod.value;
+/* M-037 drivable resurfacer. RKS.dv: on (player driving), x/z/yaw/vx/vz/w (yaw rate)/bank, inp {thr,steer} from updateFoot, ovr (debug
+   override), coast (s it keeps sliding on its own after the player gets out), camL (debug: machine-local camera), hb (hand-back: 'route' = offset onto the live route that decays to zero; 'home' = glide back through the gate to the
+   rink house). Ice handling: thrust builds slowly to ~6 m/s, velocity is separate from heading with low lateral grip (it slides
+   sideways in turns), a long coast, gentle brakes; the hull's corners and flanks bounce softly off the boards (rkSD). */
+const RK_HOUSE=[RINK.x,403.2], RK_HULL=[[1.02,1.9],[-1.02,1.9],[1.04,0],[-1.04,0],[1.02,-2.2],[-1.02,-2.2]];
+RKS.dv={on:false,x:0,z:0,yaw:0,vx:0,vz:0,w:0,bank:0,inp:{thr:0,steer:0},ovr:null,hb:null,ox:0,oz:0,oy:0,hbT:0,bump:0,coast:0,camL:null};
+RKS.mp={x:RK_HOUSE[0],z:RK_HOUSE[1],yaw:0,vx:0,vz:0,shown:false};
+const rkAng=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function rkBoards(V){ let hit=0; for(let it=0;it<2;it++){ const s=Math.sin(V.yaw), c=Math.cos(V.yaw);
+    for(const [lx,lz] of RK_HULL){ const px=V.x+c*lx+s*lz, pz=V.z-s*lx+c*lz, d=rkSD(px,pz); if(d<=-0.1) continue;
+      const e=0.05, gx=rkSD(px+e,pz)-rkSD(px-e,pz), gz=rkSD(px,pz+e)-rkSD(px,pz-e), l=Math.hypot(gx,gz)||1, nx=gx/l, nz=gz/l;
+      V.x-=nx*(d+0.1); V.z-=nz*(d+0.1); const vn=V.vx*nx+V.vz*nz; if(vn>0){ V.vx-=vn*nx*1.35; V.vz-=vn*nz*1.35; V.w*=0.7; hit=Math.max(hit,vn); } } }
+  return hit; }
+function rkDrvStep(step){ const V=RKS.dv, I=V.ovr||V.inp, thr=Math.max(-1,Math.min(1,I.thr||0)), st=Math.max(-1,Math.min(1,I.steer||0));
+  const fx=Math.sin(V.yaw), fz=Math.cos(V.yaw), rx=fz, rz=-fx; let vf=V.vx*fx+V.vz*fz, vl=V.vx*rx+V.vz*rz;
+  if(thr>0) vf+=thr*1.3*Math.max(0,1-vf/7.6)*step;                                     // throttle builds slowly towards ~6 m/s
+  else if(thr<0){ if(vf>0.3) vf=Math.max(0,vf+thr*1.1*step); else if(vf>-1.8) vf+=thr*0.6*step; } // gentle brake, then a slow reverse
+  vf*=Math.exp(-step*0.045); vf-=Math.sign(vf)*Math.min(Math.abs(vf),0.05*step);         // ice: a long coast to a stop
+  vl*=Math.exp(-step*0.65); vl-=Math.sign(vl)*Math.min(Math.abs(vl),0.06*step);           // low lateral grip: it keeps sliding sideways
+  const sp=Math.hypot(vf,vl), wt=st*(0.45+0.6*Math.min(1,sp/3)); V.w+=(wt-V.w)*Math.min(1,step*2.4);
+  V.vx=fx*vf+rx*vl; V.vz=fz*vf+rz*vl; V.yaw=rkAng(V.yaw+V.w*step); V.x+=V.vx*step; V.z+=V.vz*step;
+  const hit=rkBoards(V); if(hit>0.6) V.bump=Math.min(1,hit/4);
+  const s2=Math.sin(V.yaw), c2=Math.cos(V.yaw), lat=V.vx*c2-V.vz*s2, tb=Math.max(-0.11,Math.min(0.11,0.05*lat-0.03*V.w*sp)); // banks with the lateral slip
+  V.bank+=(tb-V.bank)*Math.min(1,step*3); }
+function rinkMachine(step,t,A){ const res=RKS.sess===1||RKS.sess===3, tm=RKS.tt-RKS.MS, on=res&&tm>=0&&tm<=RKZ.dur, U=RINK.uPod.value, V=RKS.dv, M=RKS.mp;
   A.fill(0,RKDRV.i*16,RKDRV.i*16+16); // M-034: the pod is autonomous, so the old driver instance stays hidden
-  rinkMach.visible=on&&!RKS.far; if(!on){ RKS.condPrev=null; U.w=0; RKS.mYaw=undefined; return; }
+  let x=0, z=0, yaw=0, bank=null, route=false;
+  if(on){ const s=rkZS(tm); rkZAt(s,RKZa); rkZAt(s+1.4,RKZb); rkZAt(s-1.4,RKZc); x=RKZa.x; z=RKZa.z; yaw=Math.atan2(RKZb.x-RKZc.x,RKZb.z-RKZc.z); route=true; }
+  if(V.on||V.coast>0){ if(!V.on) V.coast-=step; rkDrvStep(step); x=V.x; z=V.z; yaw=V.yaw; bank=V.bank; route=false; } // driven, or still coasting after the player got out
+  else if(V.hb){ // M-037 hand-back after the player gets out
+    route=false; if(!on&&V.hb==='route') V.hb='home';
+    if(on&&V.hb!=='route'){ V.hb='route'; V.ox=M.x-x; V.oz=M.z-z; V.oy=rkAng(M.yaw-yaw); V.hbT=0; V.hbD=Math.max(3,Math.min(9,Math.hypot(V.ox,V.oz)/2.5)); }
+    if(V.hb==='route'){ V.hbT+=step; const u=Math.min(1,V.hbT/V.hbD), k=1-u*u*(3-2*u); x+=V.ox*k; z+=V.oz*k; yaw+=V.oy*k;
+      if(rkSD(RKZa.x,RKZa.z)<-1.2){ const P={x,z,yaw,vx:0,vz:0,w:0}; rkBoards(P); x=P.x; z=P.z; } if(u>=1) V.hb=null; }
+    else { // no resurfacing now: glide home (gate in, gate out, the rink-house door, inside), then park out of sight
+      const inI=rkSD(M.x,M.z)<-0.3; let tx=RK_HOUSE[0], tz=RK_HOUSE[1];
+      if(inI){ if(Math.hypot(M.x-RK_GI[0],M.z-RK_GI[1])>0.5){ tx=RK_GI[0]; tz=RK_GI[1]; } else { tx=RK_GO[0]; tz=RK_GO[1]; } }
+      const dx=tx-M.x, dz=tz-M.z, d=Math.hypot(dx,dz), sp=inI?3:1.8, m=Math.min(d,sp*step); x=M.x+(d>1e-4?dx/d*m:0); z=M.z+(d>1e-4?dz/d*m:0);
+      yaw=M.yaw+rkAng(Math.atan2(dx,dz)-M.yaw)*Math.min(1,step*(d>0.3?2.2:0)); route=false;
+      if(!inI&&Math.hypot(RK_HOUSE[0]-x,RK_HOUSE[1]-z)<0.3) V.hb=null; } }
+  else if(!on){ M.shown=false; rinkMach.visible=false; RKS.condPrev=null; U.w=0; RKS.mYaw=undefined; return; }
+  const was=M.shown; rinkMach.visible=!RKS.far; M.shown=true;
   rinkMach.userData.ad.material.emissiveIntensity=0.1+0.76*Math.max(0,Math.min(1,cur.lamp)); // M-035: wrap artwork glows at night (<=0.86)
-  const s=rkZS(tm); rkZAt(s,RKZa); rkZAt(s+1.4,RKZb); rkZAt(s-1.4,RKZc); const yaw=Math.atan2(RKZb.x-RKZc.x,RKZb.z-RKZc.z);
-  // M-034: hover bob, and a slight bank into the turns from the yaw rate
-  let dy=RKS.mYaw===undefined?0:yaw-RKS.mYaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); RKS.mYaw=yaw;
-  const tb=Math.max(-0.08,Math.min(0.08,-0.1*dy/Math.max(step,1e-3))); RKS.mBank=(RKS.mBank||0)+(tb-(RKS.mBank||0))*Math.min(1,step*3);
-  rinkMach.position.set(RKZa.x,PG+0.08+0.018*Math.sin(t*2.3),RKZa.z); rinkMach.rotation.set(0,yaw,RKS.mBank); U.set(RKZa.x,RKZa.z,yaw,RKS.far?0:1);
-  rkZAt(s-2.3,RKZb); RKS.condNow=[RKZb.x,RKZb.z]; } // the conditioner blade, 2.2-2.3 m behind the centre, wipes the ice on the next mark tick
+  // M-034: hover bob, and a slight bank into the turns from the yaw rate (M-037: from the lateral slip while driven)
+  let dy=RKS.mYaw===undefined?0:yaw-RKS.mYaw; dy=rkAng(dy); RKS.mYaw=yaw;
+  const tb=bank!==null?bank:Math.max(-0.08,Math.min(0.08,-0.1*dy/Math.max(step,1e-3))); RKS.mBank=(RKS.mBank||0)+(tb-(RKS.mBank||0))*Math.min(1,step*(bank!==null?8:3));
+  const iv=was&&step>1e-3&&Math.hypot(x-M.x,z-M.z)<step*12?1/step:0; M.vx=(x-M.x)*iv; M.vz=(z-M.z)*iv; M.x=x; M.z=z; M.yaw=yaw;
+  rinkMach.position.set(x,PG+0.08+0.018*Math.sin(t*2.3),z); rinkMach.rotation.set(0,yaw,RKS.mBank); U.set(x,z,yaw,RKS.far?0:1);
+  if(route){ rkZAt(rkZS(tm)-2.3,RKZb); RKS.condNow=[RKZb.x,RKZb.z]; } // the conditioner blade, 2.2-2.3 m behind the centre, wipes the ice on the next mark tick
+  else if(Math.hypot(M.vx,M.vz)>0.25) RKS.condNow=[x-Math.sin(yaw)*2.2,z-Math.cos(yaw)*2.2]; // M-037: driven or handing back: same wipe under the blade
+  else RKS.condPrev=null; }
+// M-037: anyone on the ice the machine meets off its usual (empty-ice) route is eased aside around its hull (a soft push out of
+// the hull box + 0.45 m); positions written into the instance matrices, so lanes and play carry on underneath
+function rkShove(A){ const M=RKS.mp; if(!M.shown||RKS.far) return; const s=Math.sin(M.yaw), c=Math.cos(M.yaw), HX=1.5, HZ0=2.65, HZ1=2.35;
+  for(const a of RKP){ const o=a.i*16; if(A[o+15]===0||a===RKDRV) continue; const px=A[o+12], pz=A[o+14], dx=px-M.x, dz=pz-M.z;
+    if(dx*dx+dz*dz>16||rkSD(px,pz)>0) continue; const lx=dx*c-dz*s, lz=dx*s+dz*c; if(Math.abs(lx)>=HX||lz>=HZ1||lz<=-HZ0) continue;
+    let nx=lx, nz=lz; const ex=HX-Math.abs(lx), ez=lz>0?HZ1-lz:HZ0+lz; if(ex<ez) nx=Math.sign(lx||1)*HX; else nz=lz>0?HZ1:-HZ0;
+    const wx=M.x+nx*c+nz*s, wz=M.z-nx*s+nz*c; A[o+12]=wx; A[o+14]=wz; if(a.st===3&&a.vx!==undefined&&RKH.includes(a)){ a.x=wx; a.z=wz; } } }
 // mark tick: dry the water, wipe under the conditioner, add blade lines for everyone skating, hockey stop sprays; upload only when near
 function rkStroke(a,t){ if(a.mx!==undefined&&rkSD(a.x,a.z)<-0.1) RKMK.blade(a.mx,a.mz,a.x,a.z,0.22*Math.sin(t*(a.rate||2)+a.ph)); a.mx=a.x; a.mz=a.z; }
 function rinkMarks(step,t){ const K=RKMK; RKS.mk+=step; const TK=isMobile?0.4:0.25; if(RKS.mk<TK) return; const dt=RKS.mk; RKS.mk=0;
@@ -2160,7 +2213,11 @@ function rinkSignDraw(txt){ const {cv,tex}=rinkSign.userData, g=cv.getContext('2
   tex.needsUpdate=true; }
 // debug hook for tools/shot.js: jump to a session and fast-forward its clock (0.1 s steps)
 window.__m2140rink={RKS,RKH,RKPUB,RKZ,RKMK,ff(sec){ for(let i=0;i<Math.ceil(sec/0.1);i++) updateRink(0.1,uTime.value+i*0.1); },
-  setSession(name,tt,o){ rkEnter({public:0,resurface:1,hockey:2,resurface2:3}[name]); this.ff(tt||0); if(o&&o.score){ RKS.score=o.score.slice(); RKS.sign=''; } return RKS.sign; }};
+  setSession(name,tt,o){ rkEnter({public:0,resurface:1,hockey:2,resurface2:3}[name]); this.ff(tt||0); if(o&&o.score){ RKS.score=o.score.slice(); RKS.sign=''; } return RKS.sign; },
+  // M-037: take / hand back the resurfacer (needs patrol on foot: __m2140hunt.startHunt + getOut), and pin throttle/steer for shots (null = keys)
+  drive(on,hold){ if(on) rkDriveStart(rkAct()||{k:'rk',spawn:!RKS.mp.shown}); else rkDriveStop(hold); return RKS.dv.on; },
+  cam(l){ RKS.dv.camL=l||null; }, // machine-local camera [x,y,z,lookY] while driving (shots only)
+  input(thr,steer){ RKS.dv.ovr=thr==null?null:{thr,steer:steer||0}; }};
 let parkAcc=0;
 function updatePark(dt,t,frame){
   const L=cur.lamp; uPG.value=0.05+1.05*L; parkGrassMat.emissiveIntensity=0.7*L; parkPts.material.opacity=0.1+0.9*L;
@@ -4647,7 +4704,7 @@ function cuffFx(u){
   c.u=u; c.life=1.8; c.visible=true;
 }
 function detain(){
-  if(!hunt.on||hunt.intro||hunt.cool>0) return;
+  if(!hunt.on||hunt.intro||hunt.cool>0||RKS.dv.on) return; /* M-037: not from the resurfacer cab (Space brakes) */
   const range=foot.on?9:25, hp=heroPos();
   let u=hunt.tgt&&aimPt(hunt.tgt,_hap).distanceTo(hp)<=range?hunt.tgt:null;
   if(!u){ let bd=range; for(const v of units){ if(!v.alive||v.stun>=0) continue; const d=aimPt(v,_hap).distanceTo(hp)-(v.scanned&&v.rogue?3:0); if(d<bd){ bd=d; u=v; } } }
@@ -4683,12 +4740,47 @@ function getOut(){
   carBtn.textContent='Get in';
 }
 function getIn(){
-  if(!foot.on) return;
+  if(!foot.on||RKS.dv.on) return;
   if(!canGetIn()){ toast('Walk back to your car','You can get in within 4 m of it. It is the blue square on your map.'); return; }
   foot.on=false; foot.mesh.visible=false; foot.trim.visible=false; document.body.classList.remove('onfoot');
   keysEl.innerHTML=KEYS_CAR; carBtn.textContent='Get out';
 }
 function toggleCar(){ if(foot.on) getIn(); else getOut(); }
+/* ---- M-037 drive the rink resurfacer (on foot at the rink): rkAct says whether the Drive / Get out action is open; driving parks the
+   officer inside (foot.pos follows the machine, so radar and robots still see him); the physics live in rkDrvStep (rink code) ---- */
+const KEYS_RK='<span>W S or arrows: throttle / brake</span> · <span>A D: steer</span> · <span>Space: brake</span> · <span>It slides on the ice: plan your turns</span> · <span>E or Enter: get out</span>';
+function rkAct(){ if(!hunt.on||!foot.on||ride.on||lift.T>0) return null; const V=RKS.dv, M=RKS.mp, p=foot.pos;
+  if(V.on) return {k:'rkx'};
+  if(Math.abs(p.x-RINK.x)>40||Math.abs(p.z-RINK.z)>32||Math.abs(p.y-PG)>1.5) return null;
+  if(M.shown) return rkSD(M.x,M.z)<-0.8&&Math.hypot(p.x-M.x,p.z-M.z)<5?{k:'rk'}:null;
+  return Math.hypot(p.x-RINK.x,p.z-(RINK.z-RINK.hz-2))<5.5?{k:'rk',spawn:true}:null; } // parked in the rink house: by the door and gate
+function rkDriveStart(a){ if(!a||!hunt.on||!foot.on||ride.on||RKS.dv.on) return; const V=RKS.dv, M=RKS.mp, R=RINK;
+  if(a.spawn||!M.shown){ V.x=R.x; V.z=R.z-R.hz+3; V.yaw=0; V.vx=V.vz=0; } // rolled out through the gate
+  else { V.x=M.x; V.z=M.z; V.yaw=M.yaw; V.vx=M.vx||0; V.vz=M.vz||0; const v=Math.hypot(V.vx,V.vz); if(v>6.5){ V.vx*=6.5/v; V.vz*=6.5/v; } }
+  V.w=0; V.bank=0; V.hb=null; V.coast=0; V.on=true; V.cy=V.yaw; V.inp.thr=V.inp.steer=0; RKS.condPrev=null;
+  foot.mesh.visible=false; foot.trim.visible=false; foot.vx=foot.vz=0; foot.speed=0;
+  document.body.classList.add('rkdrive'); keysEl.innerHTML=KEYS_RK; keysEl.classList.remove('fade'); clearTimeout(keysFadeT); keysFadeT=setTimeout(()=>keysEl.classList.add('fade'),9000);
+  beep(420,760,0.2,'sine',0.05); toast('Resurfacer',matchMedia('(pointer:coarse)').matches?'Stick to drive. It slides on the ice and coasts a long way.':'W S: throttle and brake, A D: steer. It slides on the ice and coasts a long way.'); ride.actKey='?'; }
+function rkDriveStop(hold){ const V=RKS.dv; if(!V.on) return; V.on=false; V.hb='home'; V.ovr=null; V.inp.thr=V.inp.steer=0; V.coast=hold||2.5; V.camL=null;
+  const s=Math.sin(V.yaw), c=Math.cos(V.yaw); let spot=null; // step off beside the machine (on the ice)
+  for(const [lx,lz] of [[-1.9,0.3],[1.9,0.3],[0,2.9],[-1.9,-1.5],[1.9,-1.5],[0,-3.3]]){ const x=V.x+c*lx+s*lz, z=V.z-s*lx+c*lz; if(rkSD(x,z)<-0.45&&!footHit(x,z,PG+0.08)){ spot={x,z}; break; } }
+  if(!spot) spot={x:V.x-c*1.9,z:V.z+s*1.9};
+  placeOfficer(spot.x,PG+0.08,spot.z,V.yaw); foot.mesh.visible=true; foot.trim.visible=true; foot.vx=V.vx*0.25; foot.vz=V.vz*0.25;
+  document.body.classList.remove('rkdrive'); keysEl.innerHTML=KEYS_FOOT; ride.actKey='?'; beep(700,420,0.18,'sine',0.04); }
+/* chase cam: close and low behind the machine, following its heading with a little lag (so a slide shows) */
+function rkDriveCam(dt,t,fwd,turn){ const V=RKS.dv, M=RKS.mp, y=PG+0.08;
+  V.inp.thr=keys.Space?-1:fwd; V.inp.steer=turn;
+  foot.pos.set(M.x,y,M.z); foot.yaw=M.yaw; foot.speed=0;
+  V.cy+=rkAng(M.yaw-V.cy)*Math.min(1,dt*2.4); const fx=Math.sin(V.cy), fz=Math.cos(V.cy);
+  const cd=camera.aspect<1?7.4:5.4; /* portrait phones: a little further back so the machine and the ice ahead both fit */
+  _hfc.set(M.x-fx*cd,y+(camera.aspect<1?2.7:2.1),M.z-fz*cd); camera.position.lerp(_hfc,1-Math.exp(-dt*7));
+  if(V.bump>0){ if(V.bump>0.15&&!V.bumpS){ V.bumpS=1; beep(150,80,0.14,'triangle',0.06*V.bump+0.02); } camera.position.y+=Math.sin(t*60)*0.05*V.bump; V.bump=Math.max(0,V.bump-dt*3); } else V.bumpS=0;
+  _hfd.set(M.x+fx*3,y+0.85,M.z+fz*3); camera.lookAt(_hfd);
+  if(V.camL){ const s=Math.sin(M.yaw), c=Math.cos(M.yaw), L=V.camL; camera.position.set(M.x+c*L[0]+s*L[2],y+L[1],M.z-s*L[0]+c*L[2]); _hfd.set(M.x,y+(L[3]||0.8),M.z); camera.lookAt(_hfd); } /* shot hook */
+  spdEl.textContent=Math.round(Math.hypot(V.vx,V.vz)*3.6); altEl.textContent=Math.round(y);
+  const hd=((-M.yaw*180/Math.PI)%360+360)%360; compassStrip.style.transform='translateX('+(-hd*1.6).toFixed(1)+'px)';
+  drive.f=(drive.f||0)+1; if(drive.f%3===0) drawRadar();
+  updateAudio(0,false); }
 /* ---- on-foot update (called from updateDrive while the car is parked) ---- */
 const _hfd=new THREE.Vector3(), _hfc=new THREE.Vector3(), _hfl=new THREE.Vector3();
 function updateFoot(dt,t){
@@ -4700,28 +4792,39 @@ function updateFoot(dt,t){
   carSpot.intensity=0.3+1.5*cur.lamp; underL.intensity=0.4+1.2*cur.lamp; coneU.uL.value=cur.lamp*0.5;
   const fwd=Math.max(-1,Math.min(1,(K('KeyW')||K('ArrowUp')?1:0)-(K('KeyS')||K('ArrowDown')?1:0)+stick.y));
   const turn=Math.max(-1,Math.min(1,(K('KeyA')||K('ArrowLeft')?1:0)-(K('KeyD')||K('ArrowRight')?1:0)-stick.x*0.8));
+  if(RKS.dv.on){ rkDriveCam(dt,t,fwd,turn); return; } /* M-037: driving the rink resurfacer */
   const run=K('ShiftLeft')||K('ShiftRight')||foot.runLatch||Math.hypot(stick.x,stick.y)>0.92;
   foot.yaw+=turn*dt*2.3;
-  const tgt=fwd>0?fwd*(run?8:4):fwd*2.5; foot.speed+=(tgt-foot.speed)*Math.min(1,dt*8);
-  const fx=Math.sin(foot.yaw), fz=Math.cos(foot.yaw), dx=fx*foot.speed*dt, dz=fz*foot.speed*dt;
+  const fx=Math.sin(foot.yaw), fz=Math.cos(foot.yaw), ice=inParkRect(p.x,p.z)&&rkSD(p.x,p.z)<0&&Math.abs(p.y-PG-0.08)<0.05; let dx, dz;
+  if(ice){ /* M-037: shoes on ice: a slow push, the velocity is kept (very slow decay), turning swings the facing faster than the slide */
+    const acc=fwd>0?fwd*(run?2.4:1.5):fwd*1.2; foot.vx=(foot.vx||0)+fx*acc*dt; foot.vz=(foot.vz||0)+fz*acc*dt;
+    let v=Math.hypot(foot.vx,foot.vz); const vm=run?6.5:4.2; if(v>vm){ foot.vx*=vm/v; foot.vz*=vm/v; v=vm; }
+    const k=Math.exp(-dt*0.1)*(v>0.15?Math.max(0,1-0.04*dt/v):1); foot.vx*=k; foot.vz*=k;
+    if(!fwd){ foot.vx+=Math.sin(t*0.37+1.3)*0.035*dt; foot.vz+=Math.cos(t*0.29)*0.035*dt; } /* small idle drift */
+    foot.speed=foot.vx*fx+foot.vz*fz; dx=foot.vx*dt; dz=foot.vz*dt; }
+  else { const tgt=fwd>0?fwd*(run?8:4):fwd*2.5; foot.speed+=(tgt-foot.speed)*Math.min(1,dt*8); dx=fx*foot.speed*dt; dz=fz*foot.speed*dt; foot.vx=dx/Math.max(dt,1e-4); foot.vz=dz/Math.max(dt,1e-4); }
   const pen0=footHit(p.x,p.z,p.y)?footPen(p.x,p.z,p.y):0; /* M-033: park parts and water; if already inside one (a teleport), he may only walk out, never through */
   const ok=(x,z)=>!solidAt(x,p.y+1.0,z,0.4)&&(p.y>0.5||(Math.abs(x)<=halfW(z)+15&&z>-1470&&z<1600))&&(!footHit(x,z,p.y)||(pen0>0&&footPen(x,z,p.y)<pen0-1e-4));
-  if(ok(p.x+dx,p.z)) p.x+=dx; if(ok(p.x,p.z+dz)) p.z+=dz;
+  if(ok(p.x+dx,p.z)) p.x+=dx; else if(ice) foot.vx*=-0.3; if(ok(p.x,p.z+dz)) p.z+=dz; else if(ice) foot.vz*=-0.3; /* M-037: a soft bounce off the boards */
   if(Math.abs(p.y-drive.pos.y)<2){ /* M-029: keep the officer out of the roadster's footprint (car-local box), so he can stand at the door */
     const cs=Math.cos(drive.yaw), sn=Math.sin(drive.yaw), cx=p.x-drive.pos.x, cz=p.z-drive.pos.z, lx=cx*cs-cz*sn, lz=cx*sn+cz*cs, hx=1.15, hz=2.45;
     if(Math.abs(lx)<hx&&Math.abs(lz)<hz){ let nx=lx, nz=lz; if(hx-Math.abs(lx)<hz-Math.abs(lz)) nx=Math.sign(lx||1)*hx; else nz=Math.sign(lz||1)*hz;
       p.x=drive.pos.x+nx*cs+nz*sn; p.z=drive.pos.z-nx*sn+nz*cs; } }
+  { const M=RKS.mp; if(M.shown&&Math.abs(p.y-PG)<1.5&&Math.abs(p.x-M.x)<4&&Math.abs(p.z-M.z)<4){ /* M-037: the resurfacer's hull is solid too (it nudges him along on the ice) */
+    const cs=Math.cos(M.yaw), sn=Math.sin(M.yaw), cx=p.x-M.x, cz=p.z-M.z, lx=cx*cs-cz*sn, lz=cx*sn+cz*cs, hx=1.45, z0=-2.6, z1=2.3;
+    if(Math.abs(lx)<hx&&lz>z0&&lz<z1){ let nx=lx, nz=lz; if(hx-Math.abs(lx)<Math.min(z1-lz,lz-z0)) nx=Math.sign(lx||1)*hx; else nz=z1-lz<lz-z0?z1:z0;
+      p.x=M.x+nx*cs+nz*sn; p.z=M.z-nx*sn+nz*cs; if(ice){ foot.vx=M.vx; foot.vz=M.vz; } } } }
   if(walkBoard()) return; /* M-028: stepping through an open train door boards it */
   const g=footGround(p.x,p.z,p.y);
   if(p.y>g+0.02){ if(p.y-g>3&&foot.vy===0) pop('Whoa, jumping down!'); foot.vy=Math.max(-55,foot.vy-26*dt); p.y=Math.max(g,p.y+foot.vy*dt); if(p.y===g) foot.vy=0; }
   else { p.y=g; foot.vy=0; }
   /* pose: stand / walk / jog / ready (scanning or detaining) */
-  foot.readyT-=dt; const sp=Math.abs(foot.speed);
-  const mode=(hunt.scanOf||foot.readyT>0)&&sp<2?10:sp<0.35?4:sp>5.2?1:0, rate=mode===1?sp*1.5+2:mode===0?sp*2.6+2:0;
+  foot.readyT-=dt; const sp=ice?Math.hypot(foot.vx,foot.vz):Math.abs(foot.speed);
+  const mode=(hunt.scanOf||foot.readyT>0)&&sp<2?10:ice?(fwd>0.1?0:sp>0.6?18:4):sp<0.35?4:sp>5.2?1:0, rate=ice?(mode===0?3:0):mode===1?sp*1.5+2:mode===0?sp*2.6+2:0; /* M-037 on ice: shuffle pushes, two-foot glide */
   foot.cyc+=rate*dt*(foot.speed<0?-1:1); const A=foot.anim.array; A[0]=mode; A[1]=0; A[2]=foot.cyc; A[3]=0.5; foot.anim.needsUpdate=true;
   _hfq.setFromAxisAngle(YAX,foot.yaw); _hfm.compose(p,_hfq,_hfs); foot.mesh.setMatrixAt(0,_hfm); foot.mesh.instanceMatrix.needsUpdate=true;
   foot.trim.position.copy(p); foot.trim.rotation.set(0,foot.yaw,0); foot.trim.scale.setScalar(1.04);
-  { const ln=mode===1?0.15:mode===0?0.05:mode===10?0.3:0; foot.trim.children.forEach(o=>{ o.rotation.x=ln; }); foot.trim.children[0].position.z=0.006+0.38*Math.sin(ln); foot.trim.children[1].position.z=0.01+0.77*Math.sin(ln); foot.trim.children[2].position.z=0.118+0.46*Math.sin(ln); }
+  { const ln=mode===1?0.15:mode===0?0.05:mode===10?0.3:mode===18?0.3:0; foot.trim.children.forEach(o=>{ o.rotation.x=ln; }); foot.trim.children[0].position.z=0.006+0.38*Math.sin(ln); foot.trim.children[1].position.z=0.01+0.77*Math.sin(ln); foot.trim.children[2].position.z=0.118+0.46*Math.sin(ln); }
   /* third-person camera behind the officer, pulled in when a wall is in the way */
   const cp=Math.cos(foot.pitch), D=foot.camD;
   _hfl.set(p.x,p.y+1.6,p.z);
@@ -4931,6 +5034,7 @@ function stationAct(){
   if(!hunt.on||!foot.on||lift.T>0) return null;
   const p=foot.pos;
   if(ride.on){ const S=trainState[ride.t]; return S.atStation>=0&&S.door>0.5?{k:'off',S:STATIONS[S.atStation]}:null; }
+  { const r=rkAct(); if(r) return r; } /* M-037: drive / leave the rink resurfacer */
   for(const S of STATIONS){
     if(p.y<3){ if(Math.hypot(p.x-S.street.x,p.z-S.street.z)<5||Math.hypot(p.x-S.elev.x,p.z-S.elev.z)<5) return {k:'up',S}; continue; }
     if(Math.abs(p.y-ST_Y)>0.6||Math.hypot(p.x-S.track.x,p.z-S.track.z)>S.r) continue;
@@ -4944,12 +5048,14 @@ function stationAct(){
   return null;
 }
 function refreshAct(){ const a=stationAct(), k=a?a.k:''; hunt.act=a; if(k===ride.actKey) return; ride.actKey=k; actBtn.hidden=!a;
-  if(a){ actBtn.innerHTML={up:'Elevator<small>up · E</small>',down:'Elevator<small>down · E</small>',board:'Board<small>train · E</small>',off:'Get off<small>E</small>'}[k]; if(!matchMedia('(pointer:coarse)').matches) pop({up:'E: elevator up',down:'E: elevator down',board:'E: board the train',off:'E: get off'}[k]); } }
+  if(a){ actBtn.innerHTML={up:'Elevator<small>up · E</small>',down:'Elevator<small>down · E</small>',board:'Board<small>train · E</small>',off:'Get off<small>E</small>',rk:'Drive<small>resurfacer</small>',rkx:'Get out<small>resurfacer</small>'}[k]; if(!matchMedia('(pointer:coarse)').matches&&k!=='rkx') pop({up:'E: elevator up',down:'E: elevator down',board:'E: board the train',off:'E: get off',rk:'E or Enter: drive the resurfacer'}[k]); } }
 function doAct(a){
   if(!a) return;
   if(a.k==='up'||a.k==='down'){ lift.T=1.5; lift.S=a.S; lift.up=a.k==='up'; lift.done=false; fadeEl.classList.add('on'); beep(880,880,0.12,'sine',0.05); setTimeout(()=>beep(660,660,0.16,'sine',0.05),180); }
   else if(a.k==='board') boardTrain(a.t,a.i,a.lz);
   else if(a.k==='off') leaveTrain();
+  else if(a.k==='rk') rkDriveStart(a);
+  else if(a.k==='rkx') rkDriveStop();
 }
 function liftArrive(){
   const S=lift.S, s=S.side, d=lift.up?S.dT-2.5:S.dT+5.5;
@@ -5064,13 +5170,14 @@ function stopHunt(){
   if(!hunt.on) return;
   if(ride.on){ ride.on=false; cab.g.visible=false; trainPts.visible=true; rideHud.hidden=true; document.body.classList.remove('riding'); camera.near=1; camera.fov=62; camera.updateProjectionMatrix(); fovNow=62; }
   lift.T=0; fadeEl.classList.remove('on'); actBtn.hidden=true; hunt.act=null;
+  if(RKS.dv.on){ RKS.dv.on=false; RKS.dv.hb='home'; RKS.dv.ovr=null; } /* M-037: the resurfacer drives itself home */
   if(foot.on){ foot.on=false; foot.mesh.visible=false; foot.trim.visible=false; }
   hunt.on=false; hunt.intro=false; introEl.hidden=true; scanCard.hidden=true;
   clearUnits(); if(RB) ['tor','head','vis','limb','pack'].forEach(k=>{ RB[k].count=0; });
   exLife.fill(0); exCol.fill(0); exGeo.attributes.color.needsUpdate=true; exPts.visible=false;
   if(stunBeam) stunBeam.visible=false; cuffs.forEach(c=>{ c.life=0; c.visible=false; });
   setPolice(false);
-  document.body.classList.remove('hunting','onfoot'); huntBar.hidden=true; crossEl.hidden=true; lockEl.hidden=true; keysEl.innerHTML=KEYS_DEFAULT;
+  document.body.classList.remove('hunting','onfoot','rkdrive'); huntBar.hidden=true; crossEl.hidden=true; lockEl.hidden=true; keysEl.innerHTML=KEYS_DEFAULT;
 }
 /* Patrol is on the dock (owner, 2026-11-25); opening the page with #hunt jumps straight into it. */
 const huntBtn=document.getElementById('huntBtn');
@@ -5091,7 +5198,8 @@ addEventListener('keydown',e=>{
   if(hunt.intro){ if(['Enter','Space','Escape','KeyE','KeyQ'].includes(e.code)){ e.preventDefault(); e.stopImmediatePropagation(); closeIntro(); } return; }
   if(e.repeat&&e.code!=='KeyQ') return;
   if(e.code==='KeyE'){ const a=stationAct(); if(a) doAct(a); else if(ride.on) pop('Wait for the doors to open'); else toggleCar(); e.stopImmediatePropagation(); }
-  else if(e.code==='KeyF'&&foot.on&&!ride.on){ toggleCar(); e.stopImmediatePropagation(); }
+  else if(e.code==='KeyF'&&foot.on&&!ride.on){ if(!RKS.dv.on) toggleCar(); e.stopImmediatePropagation(); }
+  else if(e.code==='Enter'&&e.target===document.body&&rkAct()){ e.preventDefault(); doAct(rkAct()); } /* M-037: Enter also takes / leaves the resurfacer */
   else if(e.code==='KeyV'&&ride.on){ toggleRideView(); e.stopImmediatePropagation(); }
   else if(e.code==='KeyQ'){ hunt.scanKey=true; }
   else if(e.code==='KeyX'||(e.code==='Enter'&&e.target===document.body)||(e.code==='Space'&&foot.on)){ e.preventDefault(); detain(); }
