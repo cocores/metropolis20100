@@ -212,7 +212,7 @@ body.rkdrive #carBtn,body.rkdrive #scanBtn,body.rkdrive #detainBtn,body.rkdrive 
 #rideHud{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 84px);max-width:calc(100% - 24px);box-sizing:border-box;padding:8px 16px;border-radius:14px;
   background:rgba(8,12,26,.84);border:1px solid rgba(34,230,255,.5);color:#fff;text-align:center;pointer-events:none;white-space:nowrap;}
 #rideHud[hidden]{display:none;} #rideHud b{display:block;font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;font-weight:800;font-size:22px;line-height:1.1;} #rideHud span{display:block;font-size:13px;color:var(--muted);}
-#fadeFx{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;} #fadeFx.on{opacity:1;}
+#fadeFx{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;} #fadeFx.on{opacity:1;} #fadeFx.lace{opacity:.45;transition-duration:.3s;}
 body.riding #cross{opacity:.6;}
 @media (max-width:700px){ #rideHud{top:calc(env(safe-area-inset-top,0px) + 232px);white-space:normal;padding:6px 12px;} #rideHud b{font-size:19px;} #rideHud span{font-size:12px;}
   body.riding .toast{top:calc(env(safe-area-inset-top,0px) + 300px);} }
@@ -1282,6 +1282,18 @@ pColD=SD;
     pAdd(RD,gBox,cx,PG+7.32,uz1+0.58,ux1-ux0+1.2,0.07,0.05,cWhite,2); [-1,1].forEach(s=>pAdd(RD,gBox,cx+s*((ux1-ux0)/2+0.63),PG+7.32,(uz0+uz1)/2,0.05,0.07,uz1-uz0+1.2,cWhite,2));
     pAdd(SD,gBox,cx,PG+4.35,hz1+1.05,hx1-hx0,0.85,0.04,K(0x9fb2bc),0.02); pAdd(SD,gBox,cx,PG+4.8,hz1+1.05,hx1-hx0+0.1,0.06,0.08,cCap,0); // roof-terrace glass rail
     pAdd(SD,gBox,cx,PG+8.15,uz1+0.72,6.4,1.8,0.12,K(0x1a1f25),0); // M-032 session sign: dark back panel on the cafe roof (the lit face is rinkSign)
+    { // M-038 skate-rental counter against the glazing east of the door (RK_RENT): counter with a wood top and a glowing kick strip,
+      // a wall rack of skates behind it (two shelves, white / black / blue boots on steel blades), a ready pair on the counter and the
+      // dark back panel of the lit SKATE RENTAL sign under the canopy (the lit face is skSign). All merged into SD (solid for footHit).
+      const rx=38.5, rz=hz1, cSl=K(0x2b3640), cSteel=K(0xb8c0c8), BT=[K(0xe8e8e4),K(0x1a1a1e),K(0x2b5f8a)];
+      pAdd(SD,gBox,rx,PG+0.5,rz+0.36,2.2,1.0,0.6,cSl,0.02); pAdd(SD,gBox,rx,PG+1.03,rz+0.4,2.36,0.06,0.72,cBenchW,0);
+      pAdd(SD,gBox,rx,PG+0.88,rz+0.665,2.1,0.04,0.02,cKick,0.6);
+      pAdd(SD,gBox,rx,PG+2.0,rz+0.1,2.2,1.3,0.04,cCap,0);
+      const pair=(x,y,z,col,ry)=>[-0.055,0.055].forEach(o=>{ const c=Math.cos(ry||0), s=Math.sin(ry||0);
+        pAdd(SD,gBox,x+c*o,y+0.02,z-s*o,0.012,0.04,0.25,cSteel,0.05,ry); pAdd(SD,gBox,x+c*o,y+0.12,z-s*o,0.085,0.16,0.21,col,0.02,ry); });
+      [1.52,2.12].forEach((y,j)=>{ pAdd(SD,gBox,rx,PG+y,rz+0.22,2.1,0.03,0.24,cIron,0); for(let k=0;k<5;k++) pair(rx-0.84+k*0.42,PG+y+0.015,rz+0.22,BT[(k+j*2)%3]); });
+      pair(rx-0.55,PG+1.06,rz+0.45,BT[0],0.5);
+      pAdd(SD,gBox,rx,PG+3.3,rz+0.66,2.34,0.5,0.05,K(0x1a1f25),0); }
     for(let k=0;k<(isMobile?3:5);k++){ const x=ux0+2.5+k*(ux1-ux0-5)/Math.max(1,(isMobile?2:4)), z=405.4;
       pAdd(SD,gCyl16,x,PG+4.2,z,0.45,0.05,0.45,cWhite,0); pAdd(SD,gCyl,x,PG+4.55,z,0.04,1.6,0.04,cIron,0); pAdd(SD,gCone,x,PG+5.45,z,1.3,0.5,1.3,K(k%2?0xe8e2d0:0x2f5a4a),0.02); }
     // rocky outcrops (the classic view looks over them from the north-east) and the odd boulder by the house
@@ -1891,6 +1903,7 @@ function updateRink(step,t){ const A=rinkPeopleM.instanceMatrix.array, S0=RINK.s
   RKP.forEach(a=>{ if(!a.tow) return; const p=a.tow, s=Math.sin(p.yaw), c=Math.cos(p.yaw), w=p.st===2||p.st===4, sd=p.st===3; // the child glides just behind the parent's left hand
     rkAnim(a,sd?4:w?0:13,w?6.2:1); pmR(A,a.i,p.x-s*0.42+c*0.5,w||sd?PG+0.05:PG+0.08,p.z-c*0.42-s*0.5,p.yaw,-p.bank*0.6,a.sc); });
   rkShove(A); // M-037: skaters ease aside around the resurfacer when it is driven among them
+  if(RKS.me.on) rkShove(A,RKS.me); // M-038: ... and around the officer on the ice (a small box, stretched ahead of him as he speeds up)
   if(RKS.animDirty){ rinkPeopleM.geometry.attributes.iAnim.needsUpdate=true; RKS.animDirty=false; }
   rinkPeopleM.instanceMatrix.needsUpdate=true; }
 /* ---------- M-032 rink sessions: public skate -> resurface -> hockey -> resurface, looping. The session clock advances with the frame
@@ -1901,6 +1914,8 @@ function updateRink(step,t){ const A=rinkPeopleM.instanceMatrix.array, S0=RINK.s
    beyond the LIFE distance, like the rink people. Players and the driver are extra instances of rinkPeople. */
 const RKS={sess:0,tt:40,dur:150,far:false,animDirty:false,score:[0,0],sign:'',MS:14,mEnd:0,uPk:{value:new THREE.Vector3()},mk:0,sprays:[],condNow:null,condPrev:null,
   hk:{ph:'fo',timer:3,pk:{x:RINK.x,z:RINK.z,vx:0,vz:0,car:null,no:null,noT:0}}};
+RKS.me={on:false,shown:true,x:0,z:0,yaw:0,v:0,hx:0.75,hz0:0.75,hz1:0.9,rate:2,ph:0}; // M-038: the officer on skates (written by the on-foot code)
+const RK_RENT=[38.5,407.1]; // M-038: stand-in-front spot of the skate-rental counter (built with the rink house)
 const RK_GI=[RINK.x,RINK.z-RINK.hz+0.7], RK_GO=[RINK.x,RINK.z-RINK.hz-1.5], RK_DOOR=[RINK.x,406.7];
 const RKO=rinkLane(-1.5); { let b=1e9; RKO.x.forEach((x,i)=>{ const d=Math.hypot(x-RK_GO[0],RKO.z[i]-RK_GO[1]); if(d<b){ b=d; RKO.gs=RKO.L[i]; } }); }
 function rkSD(x,z){ const R=RINK, qx=Math.abs(x-R.x)-R.hx+R.cr, qz=Math.abs(z-R.z)-R.hz+R.cr; return Math.min(Math.max(qx,qz),0)+Math.hypot(Math.max(qx,0),Math.max(qz,0))-R.cr; }
@@ -1916,7 +1931,7 @@ function rinkSession(step,t){ RKS.far=!drive.on&&camera.position.distanceTo(cont
   const s=RKS.sess, tt=RKS.tt, done=tt>RKS.mEnd+0.5, res=s===1||s===3;
   RKS.pubOn=s===0||(s===3&&done); RKS.hkOn=s===2||(s===1&&done); RKS.goals=RKS.hkOn||(s===3&&tt<RKS.MS-2);
   RINK.uHk.value+=((RKS.hkOn?1:0.3)-RINK.uHk.value)*Math.min(1,step*0.5);
-  rinkKit.visible=!RKS.far&&RKS.goals; rinkSign.visible=!RKS.far;
+  rinkKit.visible=!RKS.far&&RKS.goals; rinkSign.visible=skSign.visible=!RKS.far;
   const txt=RKS.pubOn?'PUBLIC SKATE':res&&!done?'RESURFACING':s===1?'HOCKEY  WARM-UP':'HOCKEY  '+RKS.score[0]+' – '+RKS.score[1];
   if(txt!==RKS.sign){ RKS.sign=txt; rinkSignDraw(txt); } }
 // public skaters: 0 skating, 1 skating to the gate, 2 walking out along the boards, 3 standing at the boards (watching), 4 walking back,
@@ -2186,7 +2201,7 @@ function rinkMachine(step,t,A){ const res=RKS.sess===1||RKS.sess===3, tm=RKS.tt-
   else RKS.condPrev=null; }
 // M-037: anyone on the ice the machine meets off its usual (empty-ice) route is eased aside around its hull (a soft push out of
 // the hull box + 0.45 m); positions written into the instance matrices, so lanes and play carry on underneath
-function rkShove(A){ const M=RKS.mp; if(!M.shown||RKS.far) return; const s=Math.sin(M.yaw), c=Math.cos(M.yaw), HX=1.5, HZ0=2.65, HZ1=2.35;
+function rkShove(A,O){ const M=O||RKS.mp; if(!M.shown||RKS.far) return; const s=Math.sin(M.yaw), c=Math.cos(M.yaw), HX=O?O.hx:1.5, HZ0=O?O.hz0:2.65, HZ1=O?O.hz1:2.35;
   for(const a of RKP){ const o=a.i*16; if(A[o+15]===0||a===RKDRV) continue; const px=A[o+12], pz=A[o+14], dx=px-M.x, dz=pz-M.z;
     if(dx*dx+dz*dz>16||rkSD(px,pz)>0) continue; const lx=dx*c-dz*s, lz=dx*s+dz*c; if(Math.abs(lx)>=HX||lz>=HZ1||lz<=-HZ0) continue;
     let nx=lx, nz=lz; const ex=HX-Math.abs(lx), ez=lz>0?HZ1-lz:HZ0+lz; if(ex<ez) nx=Math.sign(lx||1)*HX; else nz=lz>0?HZ1:-HZ0;
@@ -2198,8 +2213,16 @@ function rinkMarks(step,t){ const K=RKMK; RKS.mk+=step; const TK=isMobile?0.4:0.
   const c=RKS.condNow, p=RKS.condPrev; if(c){ if(p&&rkSD(c[0],c[1])<0.2&&rkSD(p[0],p[1])<0.2) K.clean(p[0],p[1],c[0],c[1],2.05,1); RKS.condPrev=c; RKS.condNow=null; }
   K.begin(0.16); for(const a of RKPUB){ if(a.st===0||a.st===1||a.st===5) rkStroke(a,t); else a.mx=undefined; } K.end();
   K.begin(0.22); for(const a of RKH){ if(a.st===3||a.st===4) rkStroke(a,t); else a.mx=undefined; } K.end();
+  { const me=RKS.me; if(me.on&&me.v>0.4){ K.begin(0.2); rkStroke(me,t); K.end(); } else me.mx=undefined; } // M-038: the officer's blade lines
   RKS.sprays.forEach(s=>K.spray(s[0],s[1],s[2],s[3])); RKS.sprays.length=0;
   if(!RKS.far) K.flush(); }
+// M-038 SKATE RENTAL sign under the canopy over the rental counter: one small canvas plane (+1 draw call, hidden when far like rinkSign)
+const skSign=(()=>{ const cv=document.createElement('canvas'); cv.width=256; cv.height=48; const g=cv.getContext('2d'), tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const draw=()=>{ g.fillStyle='#06101a'; g.fillRect(0,0,256,48); g.strokeStyle='#2b6a78'; g.lineWidth=3; g.strokeRect(2,2,252,44);
+    g.font='800 30px "Big Shoulders Display","Arial Narrow",Impact,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#8ff0ff'; g.fillText('SKATE RENTAL',128,26); tex.needsUpdate=true; };
+  draw(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(draw); // redraw once if the display font arrives late
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(2.24,0.42),new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0.86,0.86,0.86)}));
+  m.position.set(RK_RENT[0],PG+3.3,406.69); m.name='skSign'; scene.add(m); return m; })();
 // session sign on the cafe roof: canvas texture, redrawn only when the text changes (score included)
 const rinkSign=(()=>{ const W=isMobile?256:512, cv=document.createElement('canvas'); cv.width=W; cv.height=W/4; const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(6,1.5),new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0.86,0.86,0.86)}));
@@ -4123,12 +4146,18 @@ function explode(p,n,sz,hue){
   for(let k=0;k<n;k++){ const i=(exI++)%EXN, u=Math.random()*2-1, a=Math.random()*6.283, r=Math.sqrt(1-u*u), sp=mr(2,9)*sz;
     exPos[i*3]=p.x; exPos[i*3+1]=p.y; exPos[i*3+2]=p.z; exVel[i*3]=Math.cos(a)*r*sp; exVel[i*3+1]=u*sp+(hue?3:4)*sz; exVel[i*3+2]=Math.sin(a)*r*sp; exLife[i]=mr(0.4,1.0); exHue[i]=hue||0; }
 }
+/* M-038: a low fan of ice snow thrown ahead of a hockey stop (vx, vz: travel), white sparks in the same pool (hue 2) */
+function snowSpray(x,y,z,vx,vz,n){ const v=Math.hypot(vx,vz)||1, fx=vx/v, fz=vz/v;
+  for(let k=0;k<n;k++){ const i=(exI++)%EXN, a=(Math.random()-0.5)*1.3, c=Math.cos(a), s=Math.sin(a), sp=(0.4+0.6*Math.random())*Math.min(9,v*0.9+2);
+    exPos[i*3]=x+(Math.random()-0.5)*0.3; exPos[i*3+1]=y+0.05; exPos[i*3+2]=z+(Math.random()-0.5)*0.3;
+    exVel[i*3]=(fx*c-fz*s)*sp; exVel[i*3+1]=1+Math.random()*2.2; exVel[i*3+2]=(fz*c+fx*s)*sp; exLife[i]=0.35+0.4*Math.random(); exHue[i]=2; } }
 function updateFx(dt){
   for(let i=0;i<EXN;i++){
     if(exLife[i]<=0){ if(exCol[i*3]!==0||exCol[i*3+2]!==0){ exCol[i*3]=exCol[i*3+1]=exCol[i*3+2]=0; } continue; }
-    exLife[i]-=dt; const L=Math.max(0,exLife[i]); exVel[i*3+1]-=(exHue[i]?-2:14)*dt;
+    exLife[i]-=dt; const L=Math.max(0,exLife[i]); exVel[i*3+1]-=(exHue[i]===1?-2:exHue[i]===2?9:14)*dt;
     for(let k=0;k<3;k++){ exVel[i*3+k]*=0.97; exPos[i*3+k]+=exVel[i*3+k]*dt; }
-    if(exHue[i]){ exCol[i*3]=0.25*L; exCol[i*3+1]=1.3*L; exCol[i*3+2]=1.6*L; } else { exCol[i*3]=2.6*L; exCol[i*3+1]=1.2*L*L; exCol[i*3+2]=0.35*L*L*L; }
+    if(exHue[i]===2){ const w=0.4*Math.min(1,L*2.5); exCol[i*3]=w*0.92; exCol[i*3+1]=w; exCol[i*3+2]=w*1.05; } /* M-038 ice snow */
+    else if(exHue[i]){ exCol[i*3]=0.25*L; exCol[i*3+1]=1.3*L; exCol[i*3+2]=1.6*L; } else { exCol[i*3]=2.6*L; exCol[i*3+1]=1.2*L*L; exCol[i*3+2]=0.35*L*L*L; }
   }
   exGeo.attributes.position.needsUpdate=true; exGeo.attributes.color.needsUpdate=true;
 }
@@ -4211,11 +4240,11 @@ function footGround(x,z,y){ /* groundAt plus the park: lawn, ice, Bow Bridge and
   if(l) for(const o of l){ if(o.y1>y+FSTEP||o.y1<=g) continue; if(fIn(o,x,z,0)) g=o.y1; }
   return g;
 }
-const _hfm=new THREE.Matrix4(), _hfq=new THREE.Quaternion(), _hfs=new THREE.Vector3(1.04,1.04,1.04), YAX=new THREE.Vector3(0,1,0);
+const _hfm=new THREE.Matrix4(), _hfq=new THREE.Quaternion(), _hfs=new THREE.Vector3(1.04,1.04,1.04), YAX=new THREE.Vector3(0,1,0), _hfr=new THREE.Quaternion();
 function ensureOfficer(){
   if(foot.mesh) return;
   const look={top:C(0x1d2b55),bot:C(0x111930),skin:FIG_SKIN[3],hair:C(0x14100d),acc:C(0x0c1430),hs:4,of:0,ac:0,bw:0.45,mode:4,rate:0,ph:0,v:0.5};
-  foot.mesh=mkPeople(1,'officer',()=>look); foot.anim=foot.mesh.geometry.attributes.iAnim; foot.mesh.visible=false;
+  foot.mesh=mkPeople(1,'officer',()=>look,FIG_GS); /* M-038: the skate figure (blades shown by accessory bit 3 when he rents skates) */ foot.anim=foot.mesh.geometry.attributes.iAnim; foot.mesh.visible=false;
   /* hi-vis trim: chest band, cap band and a shoulder badge (cyan, kept under the street bloom threshold) */
   const tm=new THREE.MeshBasicMaterial({color:new THREE.Color(0.08,0.66,0.8),side:THREE.DoubleSide});
   const g=new THREE.Group(); foot.trim=g;
@@ -4740,7 +4769,7 @@ function getOut(){
   carBtn.textContent='Get in';
 }
 function getIn(){
-  if(!foot.on||RKS.dv.on) return;
+  if(!foot.on||RKS.dv.on||skRefuse()) return; /* M-038: not on skates */
   if(!canGetIn()){ toast('Walk back to your car','You can get in within 4 m of it. It is the blue square on your map.'); return; }
   foot.on=false; foot.mesh.visible=false; foot.trim.visible=false; document.body.classList.remove('onfoot');
   keysEl.innerHTML=KEYS_CAR; carBtn.textContent='Get out';
@@ -4754,7 +4783,7 @@ function rkAct(){ if(!hunt.on||!foot.on||ride.on||lift.T>0) return null; const V
   if(Math.abs(p.x-RINK.x)>40||Math.abs(p.z-RINK.z)>32||Math.abs(p.y-PG)>1.5) return null;
   if(M.shown) return rkSD(M.x,M.z)<-0.8&&Math.hypot(p.x-M.x,p.z-M.z)<5?{k:'rk'}:null;
   return Math.hypot(p.x-RINK.x,p.z-(RINK.z-RINK.hz-2))<5.5?{k:'rk',spawn:true}:null; } // parked in the rink house: by the door and gate
-function rkDriveStart(a){ if(!a||!hunt.on||!foot.on||ride.on||RKS.dv.on) return; const V=RKS.dv, M=RKS.mp, R=RINK;
+function rkDriveStart(a){ if(!a||!hunt.on||!foot.on||ride.on||RKS.dv.on||skRefuse()) return; /* M-038: not on skates */ const V=RKS.dv, M=RKS.mp, R=RINK;
   if(a.spawn||!M.shown){ V.x=R.x; V.z=R.z-R.hz+3; V.yaw=0; V.vx=V.vz=0; } // rolled out through the gate
   else { V.x=M.x; V.z=M.z; V.yaw=M.yaw; V.vx=M.vx||0; V.vz=M.vz||0; const v=Math.hypot(V.vx,V.vz); if(v>6.5){ V.vx*=6.5/v; V.vz*=6.5/v; } }
   V.w=0; V.bank=0; V.hb=null; V.coast=0; V.on=true; V.cy=V.yaw; V.inp.thr=V.inp.steer=0; RKS.condPrev=null;
@@ -4781,6 +4810,53 @@ function rkDriveCam(dt,t,fwd,turn){ const V=RKS.dv, M=RKS.mp, y=PG+0.08;
   const hd=((-M.yaw*180/Math.PI)%360+360)%360; compassStrip.style.transform='translateX('+(-hd*1.6).toFixed(1)+'px)';
   drive.f=(drive.f||0)+1; if(drive.f%3===0) drawRadar();
   updateAudio(0,false); }
+/* ---- M-038 rent skates and skate yourself. At the rental counter (RK_RENT, east of the rink-house door) the action button rents or
+   returns skates: a ~1 s lace-up (crouch behind a short dim), then the blades show (accessory bit 3 of the FIG_GS officer figure).
+   On the ice skPhys runs real skating: push strides (an impulse in the first fifth of each ~0.5-0.66 s stroke, legs alternating),
+   long low-friction glides, carving (the velocity swings onto the heading, lean = atan(v*w/g) as a matrix bank, which also makes the
+   M-036 pose cross over), snowplow or hockey stop (snow spray). Off the ice he waddles on blades and is kept to the rink (skZone).
+   Getting into the car or the resurfacer is refused while he has skates on (a toast says where to return them). ---- */
+foot.sk={on:false,lace:0,laceOn:false,swapped:true,n:0,ph:0,str:false,dv:0,bank:0,dsp:0,hs:false,toastT:-9,thudT:0,spT:0,ovr:null,camL:null};
+const KEYS_SK='<span>W or up (hold): push strides</span> · <span>Shift: sprint</span> · <span>A D: carve</span> · <span>S or Space: stop (hockey stop when fast)</span> · <span>X: detain</span> · <span>E at the counter: return skates</span>';
+const skZone=(x,z)=>rkSD(x,z)<RINK.walk+0.2||(x>10&&x<50&&z>405.9&&z<RINK.z-RINK.hz+0.5); /* ice, walkway ring and the rink-house front */
+function skSet(on){ const S=foot.sk; ensureOfficer(); const a=foot.mesh.geometry.attributes.iStyle; a.array[2]=on?8:0; a.needsUpdate=true;
+  S.on=on; S.str=false; S.hs=false; S.bank=0; S.ph=0; S.dsp=foot.yaw; RKS.me.on=false; ride.actKey='?';
+  if(hunt.on&&foot.on){ keysEl.innerHTML=on?KEYS_SK:KEYS_FOOT; keysEl.classList.remove('fade'); clearTimeout(keysFadeT); keysFadeT=setTimeout(()=>keysEl.classList.add('fade'),9000); } }
+function skAct(){ const S=foot.sk; if(!hunt.on||!foot.on||ride.on||lift.T>0||RKS.dv.on||S.lace>0) return null; const p=foot.pos;
+  return Math.abs(p.y-PG)<0.6&&Math.hypot(p.x-RK_RENT[0],p.z-RK_RENT[1])<3?{k:S.on?'skx':'skr'}:null; }
+function skRent(on){ const S=foot.sk; if(S.lace>0||S.on===on) return; S.lace=1.1; S.laceOn=on; S.swapped=false; foot.vx=foot.vz=0; foot.speed=0;
+  fadeEl.classList.add('lace'); beep(520,640,0.1,'sine',0.04); setTimeout(()=>beep(640,820,0.12,'sine',0.04),420);
+  const tch=matchMedia('(pointer:coarse)').matches;
+  if(on) toast('Skates on','Through the gate onto the ice. '+(tch?'Push the stick to stride (all the way: sprint), steer to carve, pull back to stop.':'Hold W to stride (Shift: sprint), A D to carve, S or Space to stop.'));
+  else toast('Skates returned','Shoes back on.'); }
+function skRefuse(){ if(!foot.sk.on&&foot.sk.lace<=0) return false; toast('Return skates first','The rental counter is at the rink house, east of the door.'); return true; }
+/* hip drop of the M-036 confident stride (mode 12) at stroke phase c (mirrors skatePose + figPose's plant: longer leg - 0.84 + 0.05 blade) */
+const skLegE=(h,k,g,t)=>0.42*(Math.cos(g)*(Math.cos(h)+Math.cos(k)*Math.cos(h)+Math.sin(k)*Math.cos(t)*Math.sin(h))+Math.sin(k)*Math.sin(t)*Math.sin(g));
+function skDy(c){ const u=((c/Math.PI)%1+1)%1, ss=(a,b,x)=>{ const q=Math.max(0,Math.min(1,(x-a)/(b-a))); return q*q*(3-2*q); }, mx=(a,b,f)=>a+(b-a)*f;
+  const e1=ss(0,0.2,u), e2=ss(0.22,0.5,u), e3=ss(0.56,0.93,u), r3=Math.sin(Math.PI*e3), hb=0.68, kb=1.3;
+  const pH=mx(mx(mx(hb,-0.36,e1),-0.48,e2),hb,e3)+0.25*r3, pK=mx(mx(mx(kb,0.1,e1),0.95,e2),kb,e3)+0.55*r3, pG=mx(mx(mx(0.05,0.62,e1),0.16,e2),0.05,e3), pT=mx(mx(mx(0.08,0.5,e1),0.25,e2),0.08,e3);
+  return Math.max(skLegE(pH,pK,pG,pT),skLegE(hb+0.05*e1*(1-e3),kb+0.12*e1*(1-e3),0.05,0.08))-0.84+0.05; }
+function skPhys(dt,fwd,turn,run,brk){ const S=foot.sk, p=foot.pos; let vx=foot.vx||0, vz=foot.vz||0, v=Math.hypot(vx,vz);
+  /* carving: the heading turns slower at speed (a wider arc), the edges hold the velocity on it (most of the speed is kept) */
+  const yr=turn*(v<1.5?2.4:Math.max(1.0,2.4-0.17*v)); foot.yaw+=yr*dt;
+  const hx=Math.sin(foot.yaw), hz=Math.cos(foot.yaw);
+  if(!S.hs&&brk&&v>3.6&&!S.plow){ S.hs=true; S.str=false; RKS.sprays.push([p.x,p.z,vx,vz]); snowSpray(p.x,p.y,p.z,vx,vz,isMobile?12:22); beep(1400,500,0.32,'sawtooth',0.018); } /* hockey stop */
+  if(S.hs&&(!brk||v<0.4)) S.hs=false;
+  S.plow=brk&&!S.hs&&v>0.05;
+  if(S.hs){ const d=Math.min(v,9*dt); vx-=vx/v*d; vz-=vz/v*d; S.spT-=dt; if(S.spT<=0&&v>1.5){ S.spT=0.08; snowSpray(p.x,p.y,p.z,vx,vz,1); } } /* skid: the velocity keeps its line */
+  else { let al=vx*hx+vz*hz, la=vx*hz-vz*hx; const la2=la*Math.exp(-dt*(v<1?12:6.5)); al=(al<0?-1:1)*Math.sqrt(Math.max(0,al*al+0.92*(la*la-la2*la2))); la=la2;
+    if(S.plow){ const d=Math.min(Math.abs(al),3.2*dt); al-=Math.sign(al)*d; la*=Math.exp(-dt*4); }
+    /* strides: a push impulse spread over the first 20% of each stroke; the stroke ends with the glide, then the other leg pushes */
+    const P=(run?0.5:0.66)*(al<3?0.82:1);
+    if(fwd>0.15&&!brk&&!S.str){ S.str=true; S.ph=0; S.n++; S.dv=Math.max(0,Math.min(2.2,((run?10.5:8.3)-al)*0.45))*fwd; beep(240,150,0.1,'triangle',0.012); }
+    if(S.str){ const ph0=S.ph; S.ph+=dt/P; if(ph0<0.2) al+=S.dv*(Math.min(S.ph,0.2)-ph0)/0.2;
+      if(S.ph>=1){ if(fwd>0.15&&!brk){ S.ph-=1; S.n++; S.dv=Math.max(0,Math.min(2.2,((run?10.5:8.3)-al)*0.45))*fwd; beep(240,150,0.1,'triangle',0.012); } else { S.str=false; S.ph=0; } } }
+    vx=al*hx+la*hz; vz=al*hz-la*hx; }
+  v=Math.hypot(vx,vz); /* glide: a little ice friction, air drag */
+  if(v>0){ const nv=Math.max(0,Math.min(11,v*Math.exp(-dt*0.04)-(0.05+0.0035*v*v)*dt)); vx*=nv/v; vz*=nv/v; v=nv; }
+  foot.vx=vx; foot.vz=vz;
+  const bt=S.hs||v<1?0:Math.max(-0.55,Math.min(0.55,Math.atan(v*yr/9.8))); S.bank+=(bt-S.bank)*Math.min(1,dt*6);
+  const dt0=S.hs?Math.atan2(vx,vz)+Math.PI/2:foot.yaw; S.dsp+=rkAng(dt0-S.dsp)*Math.min(1,dt*(S.hs?14:10)); }
 /* ---- on-foot update (called from updateDrive while the car is parked) ---- */
 const _hfd=new THREE.Vector3(), _hfc=new THREE.Vector3(), _hfl=new THREE.Vector3();
 function updateFoot(dt,t){
@@ -4793,19 +4869,28 @@ function updateFoot(dt,t){
   const fwd=Math.max(-1,Math.min(1,(K('KeyW')||K('ArrowUp')?1:0)-(K('KeyS')||K('ArrowDown')?1:0)+stick.y));
   const turn=Math.max(-1,Math.min(1,(K('KeyA')||K('ArrowLeft')?1:0)-(K('KeyD')||K('ArrowRight')?1:0)-stick.x*0.8));
   if(RKS.dv.on){ rkDriveCam(dt,t,fwd,turn); return; } /* M-037: driving the rink resurfacer */
-  const run=K('ShiftLeft')||K('ShiftRight')||foot.runLatch||Math.hypot(stick.x,stick.y)>0.92;
-  foot.yaw+=turn*dt*2.3;
-  const fx=Math.sin(foot.yaw), fz=Math.cos(foot.yaw), ice=inParkRect(p.x,p.z)&&rkSD(p.x,p.z)<0&&Math.abs(p.y-PG-0.08)<0.05; let dx, dz;
-  if(ice){ /* M-037: shoes on ice: a slow push, the velocity is kept (very slow decay), turning swings the facing faster than the slide */
-    const acc=fwd>0?fwd*(run?2.4:1.5):fwd*1.2; foot.vx=(foot.vx||0)+fx*acc*dt; foot.vz=(foot.vz||0)+fz*acc*dt;
+  const S=foot.sk, O=S.ovr; let run=K('ShiftLeft')||K('ShiftRight')||foot.runLatch||Math.hypot(stick.x,stick.y)>0.92, fw=fwd, tn=turn, brk=false;
+  if(O){ fw=O.fwd; tn=O.turn; run=O.run; } /* M-038 shot hook: injected stick */
+  if(S.lace>0){ fw=tn=0; S.lace-=dt; if(!S.swapped&&S.lace<0.55){ S.swapped=true; skSet(S.laceOn); } if(S.lace<=0.3) fadeEl.classList.remove('lace'); }
+  const ice=inParkRect(p.x,p.z)&&rkSD(p.x,p.z)<0&&Math.abs(p.y-PG-0.08)<0.05, skI=S.on&&ice; let dx, dz;
+  if(skI){ brk=(O?O.brk:K('Space'))||fw<-0.2; skPhys(dt,fw,tn,run,brk); }
+  else { foot.yaw+=tn*dt*2.3; S.hs=false; S.str=false; }
+  const fx=Math.sin(foot.yaw), fz=Math.cos(foot.yaw), vx0=foot.vx||0, vz0=foot.vz||0;
+  if(skI){ dx=foot.vx*dt; dz=foot.vz*dt; foot.speed=foot.vx*fx+foot.vz*fz; } /* M-038: real skating (skPhys) */
+  else if(ice){ /* M-037: shoes on ice: a slow push, the velocity is kept (very slow decay), turning swings the facing faster than the slide */
+    const acc=fw>0?fw*(run?2.4:1.5):fw*1.2; foot.vx=(foot.vx||0)+fx*acc*dt; foot.vz=(foot.vz||0)+fz*acc*dt;
     let v=Math.hypot(foot.vx,foot.vz); const vm=run?6.5:4.2; if(v>vm){ foot.vx*=vm/v; foot.vz*=vm/v; v=vm; }
     const k=Math.exp(-dt*0.1)*(v>0.15?Math.max(0,1-0.04*dt/v):1); foot.vx*=k; foot.vz*=k;
-    if(!fwd){ foot.vx+=Math.sin(t*0.37+1.3)*0.035*dt; foot.vz+=Math.cos(t*0.29)*0.035*dt; } /* small idle drift */
+    if(!fw){ foot.vx+=Math.sin(t*0.37+1.3)*0.035*dt; foot.vz+=Math.cos(t*0.29)*0.035*dt; } /* small idle drift */
     foot.speed=foot.vx*fx+foot.vz*fz; dx=foot.vx*dt; dz=foot.vz*dt; }
-  else { const tgt=fwd>0?fwd*(run?8:4):fwd*2.5; foot.speed+=(tgt-foot.speed)*Math.min(1,dt*8); dx=fx*foot.speed*dt; dz=fz*foot.speed*dt; foot.vx=dx/Math.max(dt,1e-4); foot.vz=dz/Math.max(dt,1e-4); }
+  else { const tgt=S.on?(fw>0?fw*(run?1.9:1.3):fw*0.8):fw>0?fw*(run?8:4):fw*2.5; foot.speed+=(tgt-foot.speed)*Math.min(1,dt*8); /* M-038: on blades off the ice: a slow waddle */ dx=fx*foot.speed*dt; dz=fz*foot.speed*dt; foot.vx=dx/Math.max(dt,1e-4); foot.vz=dz/Math.max(dt,1e-4); }
   const pen0=footHit(p.x,p.z,p.y)?footPen(p.x,p.z,p.y):0; /* M-033: park parts and water; if already inside one (a teleport), he may only walk out, never through */
-  const ok=(x,z)=>!solidAt(x,p.y+1.0,z,0.4)&&(p.y>0.5||(Math.abs(x)<=halfW(z)+15&&z>-1470&&z<1600))&&(!footHit(x,z,p.y)||(pen0>0&&footPen(x,z,p.y)<pen0-1e-4));
-  if(ok(p.x+dx,p.z)) p.x+=dx; else if(ice) foot.vx*=-0.3; if(ok(p.x,p.z+dz)) p.z+=dz; else if(ice) foot.vz*=-0.3; /* M-037: a soft bounce off the boards */
+  const zin=!S.on||!skZone(p.x,p.z); /* M-038: on skates he stays on the ice, the walkway and the rink-house front */
+  const ok=(x,z)=>!solidAt(x,p.y+1.0,z,0.4)&&(p.y>0.5||(Math.abs(x)<=halfW(z)+15&&z>-1470&&z<1600))&&(!footHit(x,z,p.y)||(pen0>0&&footPen(x,z,p.y)<pen0-1e-4))&&(zin||skZone(x,z));
+  if(S.on&&!zin&&!skZone(p.x+dx,p.z+dz)&&t-S.toastT>3.5){ S.toastT=t; toast('Return skates first','Skates stay at the rink. Hand them back at the rental counter by the rink-house door.'); }
+  const bx=ok(p.x+dx,p.z), bz=ok(p.x,p.z+dz), rb=skI?0.35:0.3;
+  if(bx) p.x+=dx; else if(ice) foot.vx*=-rb; if(bz) p.z+=dz; else if(ice) foot.vz*=-rb; /* M-037: a soft bounce off the boards */
+  if(skI&&((!bx&&Math.abs(vx0)>2)||(!bz&&Math.abs(vz0)>2))&&t-(S.thudT||0)>0.3){ S.thudT=t; beep(150,70,0.14,'triangle',Math.min(0.08,0.015*Math.hypot(vx0,vz0))); }
   if(Math.abs(p.y-drive.pos.y)<2){ /* M-029: keep the officer out of the roadster's footprint (car-local box), so he can stand at the door */
     const cs=Math.cos(drive.yaw), sn=Math.sin(drive.yaw), cx=p.x-drive.pos.x, cz=p.z-drive.pos.z, lx=cx*cs-cz*sn, lz=cx*sn+cz*cs, hx=1.15, hz=2.45;
     if(Math.abs(lx)<hx&&Math.abs(lz)<hz){ let nx=lx, nz=lz; if(hx-Math.abs(lx)<hz-Math.abs(lz)) nx=Math.sign(lx||1)*hx; else nz=Math.sign(lz||1)*hz;
@@ -4820,19 +4905,30 @@ function updateFoot(dt,t){
   else { p.y=g; foot.vy=0; }
   /* pose: stand / walk / jog / ready (scanning or detaining) */
   foot.readyT-=dt; const sp=ice?Math.hypot(foot.vx,foot.vz):Math.abs(foot.speed);
-  const mode=(hunt.scanOf||foot.readyT>0)&&sp<2?10:ice?(fwd>0.1?0:sp>0.6?18:4):sp<0.35?4:sp>5.2?1:0, rate=ice?(mode===0?3:0):mode===1?sp*1.5+2:mode===0?sp*2.6+2:0; /* M-037 on ice: shuffle pushes, two-foot glide */
-  foot.cyc+=rate*dt*(foot.speed<0?-1:1); const A=foot.anim.array; A[0]=mode; A[1]=0; A[2]=foot.cyc; A[3]=0.5; foot.anim.needsUpdate=true;
-  _hfq.setFromAxisAngle(YAX,foot.yaw); _hfm.compose(p,_hfq,_hfs); foot.mesh.setMatrixAt(0,_hfm); foot.mesh.instanceMatrix.needsUpdate=true;
-  foot.trim.position.copy(p); foot.trim.rotation.set(0,foot.yaw,0); foot.trim.scale.setScalar(1.04);
-  { const ln=mode===1?0.15:mode===0?0.05:mode===10?0.3:mode===18?0.3:0; foot.trim.children.forEach(o=>{ o.rotation.x=ln; }); foot.trim.children[0].position.z=0.006+0.38*Math.sin(ln); foot.trim.children[1].position.z=0.01+0.77*Math.sin(ln); foot.trim.children[2].position.z=0.118+0.46*Math.sin(ln); }
+  let mode=(hunt.scanOf||foot.readyT>0)&&sp<2?10:ice?(fw>0.1?0:sp>0.6?18:4):sp<0.35?4:sp>5.2?1:0, rate=ice?(mode===0?3:0):mode===1?sp*1.5+2:mode===0?sp*2.6+2:0; /* M-037 on ice: shuffle pushes, two-foot glide */
+  let yawD=foot.yaw, roll=0, cyc, av=0.5;
+  if(S.lace>0){ mode=10; rate=0; } /* M-038 lacing up (or unlacing): a crouch behind a short dim */
+  else if(skI){ mode=S.hs?21:brk&&sp>0.2?20:S.str?12:sp>0.25||fw>0.1?18:4; rate=0; cyc=(S.n+S.ph)*Math.PI; av=0.0625; yawD=S.dsp; roll=-S.bank; } /* M-038: the M-036 skate poses (12 stride, 18 glide, 20 snowplow, 21 hockey stop), bank from the matrix */
+  else if(S.on&&mode===0){ rate=sp*3.4+1.5; roll=0.07*Math.sin(foot.cyc); } /* waddle on blades */
+  if(!skI) S.dsp=foot.yaw;
+  foot.cyc+=rate*dt*(foot.speed<0?-1:1); const A=foot.anim.array; A[0]=mode; A[1]=0; A[2]=cyc===undefined?foot.cyc:cyc; A[3]=av; foot.anim.needsUpdate=true;
+  _hfq.setFromAxisAngle(YAX,yawD); if(roll){ _hfr.setFromAxisAngle(ZAX,roll); _hfq.multiply(_hfr); } _hfm.compose(p,_hfq,_hfs); foot.mesh.setMatrixAt(0,_hfm); foot.mesh.instanceMatrix.needsUpdate=true;
+  foot.trim.position.copy(p); foot.trim.rotation.set(0,yawD,roll+(skI&&mode===21?-0.27:0),'YXZ'); foot.trim.scale.setScalar(1.04); /* + the hockey-stop body roll (figPose rol) */
+  { /* hi-vis trim follows the torso lean (about the hips) and the hip drop; the cap follows the head pitch (nod) */
+    const SK={12:[0.52,0.12,skDy(cyc)],18:[0.42,0.18,-0.064],20:[0.2,0.32,-0.061],21:[0.38,0.1,-0.124]}[mode], ln=SK&&skI?SK[0]:mode===1?0.15:mode===0?0.05:mode===10?0.3:mode===18?0.3:0,
+      nod=SK&&skI?SK[1]:ln, dy=SK&&skI?SK[2]:S.on?(mode===10?0.01:0.05):0, c=Math.cos(ln), sn=Math.sin(ln), T=foot.trim.children;
+    [[0,1.3,0.006],[2,1.38,0.118]].forEach(([i,b,z0])=>{ T[i].rotation.x=ln; T[i].position.y=0.92+(b-0.92)*c-z0*sn+dy; T[i].position.z=z0*c+(b-0.92)*sn; });
+    T[1].rotation.x=nod; T[1].position.y=0.92+0.58*c+0.19*Math.cos(nod)-0.01*Math.sin(nod)+dy; T[1].position.z=0.58*sn+0.01*Math.cos(nod)+0.19*Math.sin(nod); }
+  { const me=RKS.me; me.on=skI; if(skI){ me.x=p.x; me.z=p.z; me.yaw=Math.atan2(foot.vx,foot.vz); me.v=sp; me.hz1=0.9+sp*0.22; } }
   /* third-person camera behind the officer, pulled in when a wall is in the way */
-  const cp=Math.cos(foot.pitch), D=foot.camD;
-  _hfl.set(p.x,p.y+1.6,p.z);
+  const cp=Math.cos(foot.pitch), D=foot.camD*(skI?(camera.aspect<1?0.95:0.8):1); /* M-038: lower and closer while skating (portrait phones: less close) */
+  _hfl.set(p.x,p.y+(skI?1.25:1.6),p.z);
   let dd=D; for(let i=1;i<=10;i++){ const k=D*i/10; const qx=_hfl.x-fx*cp*k, qy=_hfl.y+Math.sin(foot.pitch)*k+0.4, qz=_hfl.z-fz*cp*k; if(solidAt(qx,qy,qz,0.35)||fSolid(qx,qy,qz)){ dd=Math.max(0.8,D*(i-1)/10); break; } }
-  const sh=0.75*dd/D; /* over the right shoulder, so the officer never hides the robot under the crosshair */
+  const sh=(skI?(camera.aspect<1?0.15:0.4):0.75)*dd/D; /* M-038 skating: nearly centred, so carves and lean stay in frame */ /* over the right shoulder, so the officer never hides the robot under the crosshair */
   _hfc.set(_hfl.x-fx*cp*dd-fz*sh,_hfl.y+Math.sin(foot.pitch)*dd+0.4,_hfl.z-fz*cp*dd+fx*sh); if(_hfc.y<p.y+0.4) _hfc.y=p.y+0.4;
   camera.position.lerp(_hfc,1-Math.exp(-dt*10));
-  _hfd.set(p.x+fx*5-fz*sh,p.y+1.5-Math.sin(foot.pitch-0.2)*4,p.z+fz*5+fx*sh); camera.lookAt(_hfd);
+  _hfd.set(p.x+fx*5-fz*sh,p.y+(skI?1.15:1.5)-Math.sin(foot.pitch-0.2)*4,p.z+fz*5+fx*sh); camera.lookAt(_hfd);
+  if(S.camL&&S.on){ const s=Math.sin(yawD), c=Math.cos(yawD), L=S.camL; camera.position.set(p.x+c*L[0]+s*L[2],p.y+L[1],p.z-s*L[0]+c*L[2]); _hfd.set(p.x,p.y+(L[3]||0.9),p.z); camera.lookAt(_hfd); } /* shot hook */
   spdEl.textContent=Math.round(sp*3.6); altEl.textContent=Math.round(p.y);
   const hd=((-foot.yaw*180/Math.PI)%360+360)%360; compassStrip.style.transform='translateX('+(-hd*1.6).toFixed(1)+'px)';
   drive.f=(drive.f||0)+1; if(drive.f%3===0) drawRadar();
@@ -5034,7 +5130,7 @@ function stationAct(){
   if(!hunt.on||!foot.on||lift.T>0) return null;
   const p=foot.pos;
   if(ride.on){ const S=trainState[ride.t]; return S.atStation>=0&&S.door>0.5?{k:'off',S:STATIONS[S.atStation]}:null; }
-  { const r=rkAct(); if(r) return r; } /* M-037: drive / leave the rink resurfacer */
+  { const r=skAct()||rkAct(); if(r) return r; } /* M-038 rent / return skates; M-037: drive / leave the rink resurfacer */
   for(const S of STATIONS){
     if(p.y<3){ if(Math.hypot(p.x-S.street.x,p.z-S.street.z)<5||Math.hypot(p.x-S.elev.x,p.z-S.elev.z)<5) return {k:'up',S}; continue; }
     if(Math.abs(p.y-ST_Y)>0.6||Math.hypot(p.x-S.track.x,p.z-S.track.z)>S.r) continue;
@@ -5048,7 +5144,7 @@ function stationAct(){
   return null;
 }
 function refreshAct(){ const a=stationAct(), k=a?a.k:''; hunt.act=a; if(k===ride.actKey) return; ride.actKey=k; actBtn.hidden=!a;
-  if(a){ actBtn.innerHTML={up:'Elevator<small>up · E</small>',down:'Elevator<small>down · E</small>',board:'Board<small>train · E</small>',off:'Get off<small>E</small>',rk:'Drive<small>resurfacer</small>',rkx:'Get out<small>resurfacer</small>'}[k]; if(!matchMedia('(pointer:coarse)').matches&&k!=='rkx') pop({up:'E: elevator up',down:'E: elevator down',board:'E: board the train',off:'E: get off',rk:'E or Enter: drive the resurfacer'}[k]); } }
+  if(a){ actBtn.innerHTML={up:'Elevator<small>up · E</small>',down:'Elevator<small>down · E</small>',board:'Board<small>train · E</small>',off:'Get off<small>E</small>',rk:'Drive<small>resurfacer</small>',rkx:'Get out<small>resurfacer</small>',skr:'Rent<small>skates</small>',skx:'Return<small>skates</small>'}[k]; if(!matchMedia('(pointer:coarse)').matches&&k!=='rkx') pop({up:'E: elevator up',down:'E: elevator down',board:'E: board the train',off:'E: get off',rk:'E or Enter: drive the resurfacer',skr:'E or Enter: rent skates',skx:'E or Enter: return skates'}[k]); } }
 function doAct(a){
   if(!a) return;
   if(a.k==='up'||a.k==='down'){ lift.T=1.5; lift.S=a.S; lift.up=a.k==='up'; lift.done=false; fadeEl.classList.add('on'); beep(880,880,0.12,'sine',0.05); setTimeout(()=>beep(660,660,0.16,'sine',0.05),180); }
@@ -5056,6 +5152,7 @@ function doAct(a){
   else if(a.k==='off') leaveTrain();
   else if(a.k==='rk') rkDriveStart(a);
   else if(a.k==='rkx') rkDriveStop();
+  else if(a.k==='skr'||a.k==='skx') skRent(a.k==='skr');
 }
 function liftArrive(){
   const S=lift.S, s=S.side, d=lift.up?S.dT-2.5:S.dT+5.5;
@@ -5171,6 +5268,7 @@ function stopHunt(){
   if(ride.on){ ride.on=false; cab.g.visible=false; trainPts.visible=true; rideHud.hidden=true; document.body.classList.remove('riding'); camera.near=1; camera.fov=62; camera.updateProjectionMatrix(); fovNow=62; }
   lift.T=0; fadeEl.classList.remove('on'); actBtn.hidden=true; hunt.act=null;
   if(RKS.dv.on){ RKS.dv.on=false; RKS.dv.hb='home'; RKS.dv.ovr=null; } /* M-037: the resurfacer drives itself home */
+  if(foot.sk.on||foot.sk.lace>0){ foot.sk.lace=0; skSet(false); } foot.sk.ovr=null; fadeEl.classList.remove('lace'); RKS.me.on=false; /* M-038: skates go back */
   if(foot.on){ foot.on=false; foot.mesh.visible=false; foot.trim.visible=false; }
   hunt.on=false; hunt.intro=false; introEl.hidden=true; scanCard.hidden=true;
   clearUnits(); if(RB) ['tor','head','vis','limb','pack'].forEach(k=>{ RB[k].count=0; });
@@ -5199,10 +5297,10 @@ addEventListener('keydown',e=>{
   if(e.repeat&&e.code!=='KeyQ') return;
   if(e.code==='KeyE'){ const a=stationAct(); if(a) doAct(a); else if(ride.on) pop('Wait for the doors to open'); else toggleCar(); e.stopImmediatePropagation(); }
   else if(e.code==='KeyF'&&foot.on&&!ride.on){ if(!RKS.dv.on) toggleCar(); e.stopImmediatePropagation(); }
-  else if(e.code==='Enter'&&e.target===document.body&&rkAct()){ e.preventDefault(); doAct(rkAct()); } /* M-037: Enter also takes / leaves the resurfacer */
+  else if(e.code==='Enter'&&e.target===document.body&&(skAct()||rkAct())){ e.preventDefault(); doAct(skAct()||rkAct()); } /* M-037/M-038: Enter also takes / leaves the resurfacer, rents / returns skates */
   else if(e.code==='KeyV'&&ride.on){ toggleRideView(); e.stopImmediatePropagation(); }
   else if(e.code==='KeyQ'){ hunt.scanKey=true; }
-  else if(e.code==='KeyX'||(e.code==='Enter'&&e.target===document.body)||(e.code==='Space'&&foot.on)){ e.preventDefault(); detain(); }
+  else if(e.code==='KeyX'||(e.code==='Enter'&&e.target===document.body)||(e.code==='Space'&&foot.on&&!foot.sk.on)){ e.preventDefault(); detain(); } /* M-038: on skates Space stops (X detains) */
   else if((e.code==='KeyW'||e.code==='ArrowUp')&&foot.on){ const n=performance.now(); foot.runLatch=n-foot.lastW<320; foot.lastW=n; }
 },true);
 addEventListener('keyup',e=>{ if(e.code==='KeyQ') hunt.scanKey=false; if(e.code==='KeyW'||e.code==='ArrowUp') foot.runLatch=false; });
@@ -5219,6 +5317,18 @@ window.__m2140hunt={hunt,units,foot,WALK_SURFACES,placeOfficer,groundAt,heroPos,
 window.__m2140hunt.m029={drive,keys,myCar,toggleView,closeIntro,rs:()=>RS,rsVert,rsGround,snap(m){ target=P[m]; for(const f in cur){ if(cur[f].isColor) cur[f].copy(target[f]); else cur[f]=target[f]; } apply(); updateEnv(); }};
 /* M-033 verification hook (tools/shot.js): on-foot stepping and the park geometry the collision probe checks against */
 window.__m2140hunt.m033={updateFoot,ensureOfficer,closeIntro,drive,keys,solidAt,rkSD,rrectPts,polySD,inWater,onBow,bowY,mallAt,RINK,WAT,BOW,PKF,MALL,PARK,PROCKS,TRUNK,STATIONS,loop,TX,PG,isMobile,RS_RIDE,footGround,footHit,FGRID,PCOL};
+/* M-038 verification hook (tools/shot.js): skate(on, {x,z,yaw,v}) puts the officer on the ice with skates on (starts patrol and gets
+   out if needed; skate(false) takes them off); input(fwd,turn,brake,sprint) pins the stick (null = keys); skFF(sec) steps the on-foot
+   update; counter() stands him at the rental counter; skCam([x,y,z,lookY]) an officer-local camera */
+Object.assign(window.__m2140rink,{
+  skate(on,o){ o=o||{}; if(!hunt.on) startHunt(); closeIntro(); if(!foot.on) getOut(); if(!foot.on) return false;
+    if(on){ skSet(true); foot.sk.lace=0; fadeEl.classList.remove('lace'); placeOfficer(o.x!==undefined?o.x:RINK.x-8,PG+0.08,o.z!==undefined?o.z:RINK.z,o.yaw!==undefined?o.yaw:Math.PI/2);
+      const v=o.v||0; foot.vx=Math.sin(foot.yaw)*v; foot.vz=Math.cos(foot.yaw)*v; foot.sk.dsp=foot.yaw; }
+    else skSet(false); return foot.sk.on; },
+  counter(){ if(!hunt.on) startHunt(); closeIntro(); if(!foot.on) getOut(); if(!foot.on) return false; placeOfficer(RK_RENT[0]+0.3,PG,RK_RENT[1]+1.3,Math.PI); foot.vx=foot.vz=0; return true; },
+  input(fwd,turn,brake,sprint){ foot.sk.ovr=fwd==null?null:{fwd,turn:turn||0,brk:!!brake,run:!!sprint}; },
+  skFF(sec,dt){ dt=dt||1/30; for(let i=0;i<Math.round(sec/dt);i++){ updateFoot(dt,uTime.value+i*dt); updateFx(dt); } return {x:foot.pos.x,z:foot.pos.z,v:Math.hypot(foot.vx,foot.vz),hs:foot.sk.hs,str:foot.sk.str,bank:foot.sk.bank}; },
+  skCam(l){ foot.sk.camL=l||null; }, skAct, skPhys, sk:foot.sk });
 /* radar: unknown robots grey, scanned good robots green, scanned rogue red (kept on the rim), case area cyan, parked car blue */
 function drawHuntRadar(c,R,sc,rx,rz,fx,fz,p){
   const dot=(x,z,col,r,edge,sq)=>{ const dx=x-p.x, dz=z-p.z; let sx=sc*(rx*dx+rz*dz), sy=-sc*(fx*dx+fz*dz); const L=Math.hypot(sx,sy), lim=R-7;
