@@ -3052,10 +3052,104 @@ const FLY0=cars.length;
       const c={axis:'x',fixed:zs+d*3,y:alt+12,pos:rr(-900,900),min:-900,max:900,dir:d,speed:rr(40,75),w:2.6,hh:0.9,l:5.5,c:C(0x1a1d26),fly:1}; if(mkeep(0.64,4,li,k,j)) cars.push(c); }
   }
 });
-const carMesh=new THREE.InstancedMesh(boxBase,new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.25,metalness:0.5}),cars.length);
-cars.forEach((c,i)=>carMesh.setColorAt(i,c.c)); carMesh.instanceColor.needsUpdate=true;
-carMesh.frustumCulled=false; scene.add(carMesh);
+/* M-039 sculpted traffic bodies. Each family (ground pods, flyers) is ONE InstancedMesh whose geometry carries 3 body variants
+   with identical topology: position/normal = variant 0, aP1/aN1 and aP2/aN2 = variants 1-2, picked per instance by aSel
+   (index hash, never rand()). Authored in metres at the nominal size (pods 2 x 1.4 x 4.4, flyers 2.6 x 0.9 x 5.5) with the
+   instance origin at c.y (pods: road at y=-0.35). aKind per triangle: 0 paint (instance colour), 1 tinted glass, 2 head
+   light bar, 3 tail light bar, 4 dark trim / wheels / ducts, 5 thruster glow. Flat normals: faceted low-poly look. */
+const TRF=(()=>{
+  const M=isMobile?8:12, ND=6, TAU=Math.PI*2;
+  const mkG=()=>{ const P=[],K=[]; const G={P,K,
+    tri(a,b,c,k,r){ const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      const d=nx*((a[0]+b[0]+c[0])/3-r[0])+ny*((a[1]+b[1]+c[1])/3-r[1])+nz*((a[2]+b[2]+c[2])/3-r[2]);
+      if(d<0) P.push(...a,...c,...b); else P.push(...a,...b,...c); K.push(k,k,k); }, // wind outward, away from the interior point r
+    quad(a,b,c,d,k,r){ G.tri(a,b,c,k,r); G.tri(a,c,d,k,r); } }; return G; };
+  const sp=(v,p)=>Math.sign(v)*Math.pow(Math.abs(v),p);
+  /* lofted body: stations [z, halfWidth, yBottom, yTop, canopyHump] tail to nose, superellipse rings (p<1 = chamfered box),
+     tumblehome narrows the upper half, pb = lower-half exponent (low = boxy wheel skirts). Segment 0 = tail light band, last = nose light band, 3..5 upper faces = canopy glass. */
+  function loft(G,sts,p,tum,pb){
+    const R=sts.map(s=>{ const r=[]; for(let j=0;j<M;j++){ const a=(j+0.5)/M*TAU, c=Math.cos(a), sn=Math.sin(a);
+      const q=sn<0?pb:p; let x=s[1]*sp(c,q), y=(s[2]+s[3])/2+(s[3]-s[2])/2*sp(sn,q); if(sn>0){ x*=1-tum*sn; y+=s[4]*sn*sn; } r.push([x,y,s[0]]); } return r; });
+    const S=sts.length;
+    for(let s=0;s<S-1;s++){ const ref=[0,(sts[s][2]+sts[s][3]+sts[s+1][2]+sts[s+1][3])/4,(sts[s][0]+sts[s+1][0])/2];
+      for(let j=0;j<M;j++){ const j1=(j+1)%M, sn=Math.sin((j+1)/M*TAU);
+        const k=s===0?(Math.abs(sn)<0.3?3:0):s===S-2?(Math.abs(sn)<0.3?2:0):(s>=3&&s<=5&&sn>0.35?1:0);
+        G.quad(R[s][j],R[s][j1],R[s+1][j1],R[s+1][j],k,ref); } }
+    [0,S-1].forEach(s=>{ const r=R[s], ref=[0,(sts[s][2]+sts[s][3])/2,sts[s][0]+(s?-1:1)]; for(let j=1;j<M-1;j++) G.tri(r[0],r[j],r[j+1],s?2:3,ref); }); // flattened end rings: the caps are the light bars
+  }
+  function wheel(G,x,y,z,r,w){ const sd=Math.sign(x), o=[],n=[]; // hex tyre, axis x, outer face at x; the skirt hides its top
+    for(let k=0;k<6;k++){ const a=k/6*TAU; o.push([x,y+Math.sin(a)*r,z+Math.cos(a)*r]); n.push([x-sd*w,y+Math.sin(a)*r,z+Math.cos(a)*r]); }
+    const ref=[x-sd*w/2,y,z]; for(let k=0;k<6;k++){ const k1=(k+1)%6; G.quad(o[k],o[k1],n[k1],n[k],4,ref); }
+    for(let k=1;k<5;k++) G.tri(o[0],o[k],o[k+1],4,ref);
+  }
+  /* open duct / nacelle: outer wall (paint), inner wall + rim at end e (trim), two-sided fan/exhaust disc at t=dt (glow) */
+  function pod(G,c,ax,r,len,e,dt){ const h=len/2, ri=r*0.74;
+    const P=(a,rr,t)=>{ const u=Math.cos(a)*rr, v=Math.sin(a)*rr; return ax==='y'?[c[0]+u,c[1]+t,c[2]+v]:[c[0]+u,c[1]+v,c[2]+t]; };
+    for(let k=0;k<ND;k++){ const a0=(k+0.5)/ND*TAU, a1=(k+1.5)/ND*TAU, am=(a0+a1)/2;
+      G.quad(P(a0,r,-h),P(a1,r,-h),P(a1,r,h),P(a0,r,h),0,P(0,0,0));
+      G.quad(P(a0,ri,-h),P(a1,ri,-h),P(a1,ri,h),P(a0,ri,h),4,P(am,r*2,0));
+      G.quad(P(a0,ri,e*h),P(a1,ri,e*h),P(a1,r,e*h),P(a0,r,e*h),4,P(am,(r+ri)/2,e*(h-1))); }
+    const d=k=>P((k+0.5)/ND*TAU,ri,dt); for(let k=1;k<ND-1;k++){ G.tri(d(0),d(k),d(k+1),5,P(0,0,dt-1)); G.tri(d(0),d(k),d(k+1),5,P(0,0,dt+1)); }
+  }
+  function fin(G,f){ // slim tail fin [zFront, zRear, yBase, zApex, yApex, halfThick]; null = collapsed (same triangle count)
+    const q=f||[0,0,0,0,0,0], L=x=>[[x,q[2],q[0]],[x,q[2],q[1]],[x,q[4],q[3]]], A=L(-q[5]), B=L(q[5]), ref=[0,(q[2]+q[4])/2,(q[0]+q[1]+q[3])/3];
+    G.tri(A[0],A[1],A[2],0,ref); G.tri(B[0],B[1],B[2],0,ref);
+    G.quad(A[0],B[0],B[2],A[2],0,ref); G.quad(A[2],B[2],B[1],A[1],3,ref); // trailing edge = tail light
+  }
+  /* ground: 0 compact bubble pod, 1 sleek long coupe, 2 chamfered van/shuttle. w: wheel z; hz/tz: nose/tail z, hy/ty: light-bar y */
+  const GV=[
+    {p:1.0,pb:0.45,tum:0.25,w:[1.25,-1.25],sts:[[-1.95,.45,.22,.34,0],[-1.86,.6,.08,.5,0],[-1.4,.88,-.1,.72,0],[-.7,.98,-.15,.78,.25],[0,1,-.15,.78,.32],[.8,.97,-.15,.74,.18],[1.5,.86,-.1,.52,0],[1.9,.66,0,.36,0],[1.97,.5,.14,.24,0]],hz:1.97,tz:-1.95,hy:.19,ty:.28},
+    {p:0.8,pb:0.45,tum:0.35,w:[1.4,-1.45],sts:[[-2.2,.55,.2,.3,0],[-2.12,.7,.04,.46,0],[-1.6,.95,-.1,.58,0],[-.9,1,-.14,.6,.32],[-.1,1,-.14,.58,.38],[.6,.98,-.14,.5,.12],[1.4,.9,-.1,.4,0],[2.14,.64,-.02,.28,0],[2.22,.5,.1,.18,0]],hz:2.22,tz:-2.2,hy:.14,ty:.25},
+    {p:0.35,pb:0.35,tum:0.12,w:[1.45,-1.45],sts:[[-2.2,.7,.55,.7,0],[-2.14,.9,0,.98,0],[-1.7,1,-.12,1.05,0],[-.8,1,-.14,1.05,.02],[0,1,-.14,1.05,.02],[.9,1,-.14,1.02,0],[1.6,.98,-.12,.85,0],[2.15,.86,-.02,.58,0],[2.22,.7,.3,.42,0]],hz:2.22,tz:-2.2,hy:.36,ty:.62}];
+  /* flyers: 0 wedge + 4 corner ducted fans, 1 lifting body + tandem side nacelles, 2 dart + tail fin + 4 small ducts.
+     pods: [x, y, z, axis, radius, length, rimEnd, discT] mirrored to both sides */
+  const FV=[
+    {p:0.6,tum:0.3,sts:[[-2.6,.85,-.02,.22,0],[-2.52,.95,-.06,.26,0],[-1.8,1.1,-.12,.3,0],[-1,1.15,-.15,.32,.28],[-.1,1.08,-.15,.3,.38],[.8,.92,-.12,.24,.16],[1.7,.68,-.08,.14,0],[2.55,.32,-.03,.05,0],[2.68,.22,-.01,.03,0]],
+     pods:[[1.38,.02,-1.75,'y',.5,.24,1,0],[1.12,0,1.35,'y',.42,.22,1,0]],hz:2.68,tz:-2.6,hy:.01,ty:.1},
+    {p:1.0,tum:0.25,sts:[[-2.5,.6,0,.3,0],[-2.42,.75,-.04,.34,0],[-1.9,1,-.12,.38,0],[-1.1,1.08,-.16,.4,.3],[-.2,1.05,-.16,.38,.36],[.7,.95,-.14,.32,.2],[1.6,.72,-.1,.22,0],[2.45,.38,-.04,.1,0],[2.58,.26,-.01,.06,0]],
+     pods:[[1.3,.02,-1.225,'z',.3,1.55,-1,-.66],[1.3,.02,.25,'z',.3,1.4,-1,-.6]],hz:2.58,tz:-2.5,hy:.02,ty:.15},
+    {p:0.55,tum:0.35,sts:[[-2.75,.55,0,.2,0],[-2.66,.65,-.04,.24,0],[-2,.85,-.1,.3,0],[-1.1,.95,-.14,.34,.26],[-.2,.9,-.14,.32,.36],[.8,.75,-.12,.24,.14],[1.75,.5,-.08,.12,0],[2.7,.2,-.03,.04,0],[2.82,.12,-.01,.02,0]],
+     pods:[[1.12,.02,-1.9,'y',.36,.2,1,0],[.98,0,1,'y',.34,.2,1,0]],fin:[-1.5,-2.55,.26,-2.7,1.05,.03],hz:2.82,tz:-2.75,hy:0,ty:.1}];
+  function geo(V,part){ const Gs=V.map(v=>{ const G=mkG(); part(G,v); return G; }), g=new THREE.BufferGeometry();
+    Gs.forEach((G,v)=>{ const P=G.P, N=new Float32Array(P.length);
+      if(P.length!==Gs[0].P.length) console.error('M-039: traffic variant topology mismatch');
+      for(let i=0;i<P.length;i+=9){ const ux=P[i+3]-P[i],uy=P[i+4]-P[i+1],uz=P[i+5]-P[i+2],vx=P[i+6]-P[i],vy=P[i+7]-P[i+1],vz=P[i+8]-P[i+2];
+        let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz); if(l<1e-9){ nx=0; ny=1; nz=0; } else { nx/=l; ny/=l; nz/=l; }
+        for(let q=0;q<9;q+=3){ N[i+q]=nx; N[i+q+1]=ny; N[i+q+2]=nz; } }
+      g.setAttribute(v?'aP'+v:'position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute(v?'aN'+v:'normal',new THREE.BufferAttribute(N,3)); });
+    g.setAttribute('aKind',new THREE.Float32BufferAttribute(Gs[0].K,1)); return g; }
+  const ground=geo(GV,(G,v)=>{ loft(G,v.sts,v.p,v.tum,v.pb); v.w.forEach(z=>[-1,1].forEach(sd=>wheel(G,sd*0.8,-0.05,z,0.3,0.2))); });
+  const fly=geo(FV,(G,v)=>{ loft(G,v.sts,v.p,v.tum,v.p); v.pods.forEach(q=>[-1,1].forEach(sd=>pod(G,[sd*q[0],q[1],q[2]],q[3],q[4],q[5],q[6],q[7]))); fin(G,v.fin); });
+  function mat(isFly){ const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.25,metalness:0.5});
+    if(isFly) m.defines={TRF_FLY:''}; // defines split the program cache key between the two families
+    m.onBeforeCompile=sh=>{ sh.uniforms.uNight=uNight;
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aP1,aP2,aN1,aN2; attribute float aKind,aSel; varying float vKind;')
+        .replace('#include <beginnormal_vertex>','vec3 objectNormal=aSel<0.5?normal:(aSel<1.5?aN1:aN2);')
+        .replace('#include <begin_vertex>','vec3 transformed=aSel<0.5?position:(aSel<1.5?aP1:aP2);')
+        .replace('#include <color_vertex>',`#include <color_vertex>
+vKind=aKind;
+#ifdef TRF_FLY
+vec3 tHead=vec3(0.45,0.95,1.0), tTail=vec3(1.0,0.22,0.85);
+#else
+vec3 tHead=vec3(1.0,0.97,0.9), tTail=vec3(1.0,0.06,0.1);
+#endif
+if(aKind>0.5) vColor=aKind<1.5?vec3(0.03,0.045,0.06)+vColor*0.05:aKind<2.5?tHead:aKind<3.5?tTail:aKind<4.5?vec3(0.05,0.055,0.06):vec3(0.3,0.9,1.0);`);
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uNight; varying float vKind;')
+        .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nif(vKind>0.5&&vKind<1.5){ roughnessFactor=0.06; metalnessFactor=0.9; } else if(vKind>3.5&&vKind<4.5){ roughnessFactor=0.6; }')
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor*((vKind>1.5&&vKind<3.5)||vKind>4.5?1.0:0.0)*(0.3+0.56*uNight);'); }; // light bars + fans, <=0.86
+    return m; }
+  return {ground,fly,mat,GV,FV,tris:[ground,fly].map(g=>g.attributes.position.count/3)};
+})();
 const nGround=FLY0, nFly=cars.length-FLY0;
+const trfVar=i=>((Math.imul(i+1,2654435761)>>>0)>>>16)%3; // body style from the car index: no rand() draws
+function trafficMesh(geo,isFly,n,i0){ const sel=new Float32Array(Math.max(n,1));
+  for(let j=0;j<n;j++){ const c=cars[i0+j]; c.v=trfVar(i0+j); sel[j]=c.v; }
+  geo.setAttribute('aSel',new THREE.InstancedBufferAttribute(sel,1));
+  const m=new THREE.InstancedMesh(geo,TRF.mat(isFly),Math.max(n,1)); m.count=n;
+  for(let j=0;j<n;j++) m.setColorAt(j,cars[i0+j].c); if(m.instanceColor) m.instanceColor.needsUpdate=true;
+  m.frustumCulled=false; scene.add(m); return m; }
+const podMesh=trafficMesh(TRF.ground,false,nGround,0), flyMesh=trafficMesh(TRF.fly,true,nFly,FLY0);
 const headPts=makePoints(new Array(nGround*3).fill(0),0xeaf6ff,3.2,2.4);
 const tailPts=makePoints(new Array(nGround*3).fill(0),0xff2b3c,2.6,2.6);
 const flyHead=makePoints(new Array(nFly*3).fill(0),0x5ff3ff,5,2.6);
@@ -3068,17 +3162,19 @@ function updateCars(dt,t){
     c.pos+=c.dir*c.speed*dt;
     if(c.pos>c.max) c.pos=c.min; else if(c.pos<c.min) c.pos=c.max;
     let x,z,fx=0,fz=0;
-    if(c.axis==='z'){ x=c.fixed; z=c.pos; fz=c.dir; dummy.rotation.set(0,0,0); }
-    else { x=c.pos; z=c.fixed; fx=c.dir; dummy.rotation.set(0,Math.PI/2,0); }
-    const y=c.fly?c.y+Math.sin(t*1.5+i)*0.8:c.y;
-    dummy.position.set(x,y,z); dummy.scale.set(c.w,c.hh,c.l); dummy.updateMatrix(); carMesh.setMatrixAt(i,dummy.matrix);
-    const hl=c.l/2+0.4, j=c.fly?(i-FLY0)*3:i*3, A=c.fly?fa:ha, Bq=c.fly?fb:ta, ly=y+(c.fly?0.4:0.75);
-    A[j]=x+fx*hl; A[j+1]=ly; A[j+2]=z+fz*hl;
-    Bq[j]=x-fx*hl; Bq[j+1]=ly; Bq[j+2]=z-fz*hl;
+    if(c.axis==='z'){ x=c.fixed; z=c.pos; fz=c.dir; dummy.rotation.set(0,c.dir<0?Math.PI:0,0); } // bodies are directional now: nose (+z local) faces travel
+    else { x=c.pos; z=c.fixed; fx=c.dir; dummy.rotation.set(0,c.dir*Math.PI/2,0); }
+    const y=c.fly?c.y+Math.sin(t*1.5+i)*0.8:c.y, V=c.fly?TRF.FV[c.v]:TRF.GV[c.v], sz=c.fly?c.l/5.5:c.l/4.4;
+    dummy.position.set(x,y,z); dummy.scale.set(c.fly?c.w/2.6:c.w/2,c.fly?c.hh/0.9:c.hh/1.4,sz); dummy.updateMatrix();
+    (c.fly?flyMesh:podMesh).setMatrixAt(c.fly?i-FLY0:i,dummy.matrix);
+    const j=c.fly?(i-FLY0)*3:i*3, A=c.fly?fa:ha, Bq=c.fly?fb:ta, hl=V.hz*sz+0.3, tl=-V.tz*sz+0.3; // sprites just ahead of the nose bar / behind the tail bar
+    A[j]=x+fx*hl; A[j+1]=y+V.hy; A[j+2]=z+fz*hl;
+    Bq[j]=x-fx*tl; Bq[j+1]=y+V.ty; Bq[j+2]=z-fz*tl;
   }
-  carMesh.instanceMatrix.needsUpdate=true;
+  podMesh.instanceMatrix.needsUpdate=true; flyMesh.instanceMatrix.needsUpdate=true;
   [headPts,tailPts,flyHead,flyTail].forEach(p=>p.geometry.attributes.position.needsUpdate=true);
 }
+window.__m2140traffic={cars,FLY0,podMesh,flyMesh,TRF}; // debug hook for tools/shot.js (M-039 traffic shots)
 
 /* ---------- holographic billboards ---------- */
 const boardMats=[];
